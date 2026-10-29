@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DTDC Workspace</title>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; font-family: "Segoe UI", sans-serif; background: #f4f1ea; color: #24211d; }
+    header { padding: 18px 32px; border-bottom: 1px solid #ddd6c7; background: #fffdf8; display:flex; align-items:center; gap:12px; }
+    .mark { width: 34px; height: 34px; border-radius: 8px; background: #b5483a; color: white; display:grid; place-items:center; font-weight:800; }
+    main { max-width: 900px; margin: 70px auto; padding: 0 24px; }
+    h1 { font-family: Georgia, serif; font-size: 42px; font-weight: 500; letter-spacing:-.02em; margin: 0 0 12px; }
+    p { color:#6b675e; font-size:17px; line-height:1.6; }
+    .apps { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:18px; margin-top:34px; }
+    a.app { display:block; padding:26px; border-radius:18px; background:#fff; color:#24211d; text-decoration:none; border:1px solid #e4ddcf; box-shadow: 0 8px 24px rgba(40,30,20,.06); transition: transform .2s ease, box-shadow .2s ease; }
+    a.app:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(40,30,20,.1); }
+    .tag { display:inline-block; font-size:12px; color:#b5483a; background:#f9e8e4; padding:4px 9px; border-radius:999px; margin-bottom:14px; }
+    strong { display:block; font-family:Georgia,serif; font-size:23px; margin-bottom:6px; }
+    small { color:#777168; font-size:14px; }
+    footer { position:fixed; bottom:18px; left:0; right:0; text-align:center; color:#948e82; font-size:12px; }
+  </style>
+</head>
+<body>
+  <header><div class="mark">D</div><strong style="font-family:Georgia,serif;font-size:20px">DTDC Workspace</strong><span style="margin-left:auto;color:#777168;font-size:13px">Demo environment</span></header>
+  <main>
+    <span class="tag">WORKSPACE</span>
+    <h1>Good afternoon.</h1>
+    <p>Choose an application to continue. This local mock is used for dry runs only.</p>
+    <div class="apps">
+      <a class="app" href="limitless.html" data-testid="limitless-card">
+        <span class="tag">Operations</span>
+        <strong>Limitless</strong>
+        <small>Consignment operations and customer tools</small>
+      </a>
+      <a class="app" href="limitless.html">
+        <span class="tag">Reports</span>
+        <strong>Reports</strong>
+        <small>Download operational reports</small>
+      </a>
+    </div>
+  </main>
+  <footer>Mock DTDC Office environment · no real customer data</footer>
+  <script>
+    // A saved mock session is deliberately reused, like the real persistent profile.
+    if (localStorage.getItem('dtdc_mock_session') === '1') {
+      const modal = sessionStorage.getItem('dtdc_mock_modal') === '1' ? '?modal=1' : '';
+      location.replace('dashboard.html' + modal);
+    }
+    // Preserve the optional-modal test switch through the login chain.
+    const params = new URLSearchParams(location.search);
+    if (params.get('modal') === '1') {
+      sessionStorage.setItem('dtdc_mock_modal', '1');
+    }
+    document.querySelectorAll('a[href="limitless.html"]').forEach(a => {
+      if (params.get('modal') === '1') a.href = 'limitless.html?modal=1';
+    });
+  </script>
+</body>
+</html>

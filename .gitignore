@@ -1,0 +1,17 @@
+# Runtime state (never commit sessions, cookies, downloads or generated files)
+browser_profile/
+runs/
+tmp/
+.secrets/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+config.local.yaml
+web/screenshots/local/
+*.log
+
+# Keep the curated README screenshots
+!web/screenshots/*.png

@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+import re
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import create_app
+from office.config import load_config
+
+
+@pytest.fixture()
+def api_client(tmp_path):
+    cfg = load_config()
+    cfg.update({"use_mock_site": True, "open_browser": False, "headless": True, "mapping_confirmed": True})
+    app = create_app(cfg, runs_root=tmp_path / "runs", runtime_base_url="http://127.0.0.1:9999")
+    token = app.state.token
+    with TestClient(app) as client:
+        response = client.get("/")
+        assert response.status_code == 200
+        client.headers.update({"X-Office-Token": token})
+        yield client, token
+
+
+def test_index_is_tokenized(api_client):
+    client, token = api_client
+    html = client.get("/").text
+    assert "DTDC Office" in html
+    assert token in html
+    assert client.cookies.get("dtdc_office_token") == token
+
+
+def test_health_is_public(api_client):
+    client, _ = api_client
+    client.cookies.clear()
+    client.headers.clear()
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+
+
+def test_api_rejects_missing_token(api_client):
+    client, _ = api_client
+    client.headers.clear()
+    client.cookies.clear()
+    assert client.get("/api/current").status_code == 401
+    assert client.post("/api/parse", json={"text": "Acme\nD1234567890"}).status_code == 401
+
+
+def test_parse_endpoint(api_client):
+    client, _ = api_client
+    response = client.post("/api/parse", json={"text": "Acme Ltd\nD1234567890,D1234567891"})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["company_count"] == 1
+    assert data["unique_docket_count"] == 2
+    assert data["companies"][0]["name"] == "Acme Ltd"
+
+
+def test_bootstrap_shape(api_client):
+    client, _ = api_client
+    data = client.get("/api/bootstrap").json()
+    assert "current" in data
+    assert "settings" in data
+    assert len(data["agents"]) == 11
+    assert len(data["step_rail"]) == 10
+    assert data["required_columns"][0] == "S.No"
+
+
+def test_settings_hides_demo_secrets(api_client):
+    client, _ = api_client
+    data = client.get("/api/settings").json()
+    assert "mock_adfs_password" not in data
+    assert data["ui"]["theme"]
+
+
+def test_ui_state_round_trip(api_client, monkeypatch):
+    client, _ = api_client
+    import app as app_module
+
+    stored = {}
+    monkeypatch.setattr(app_module, "save_ui_state", lambda payload: {**stored, **payload})
+    response = client.put("/api/ui-state", json={"last_view": "dashboard"})
+    assert response.status_code == 200
+    assert response.json()["last_view"] == "dashboard"
+
+
+def test_mapping_without_request_returns_400(api_client):
+    client, _ = api_client
+    response = client.post("/api/mapping/confirm", json={"mapping": {}})
+    assert response.status_code == 400
+
+
+def test_websocket_snapshot(api_client):
+    client, token = api_client
+    with client.websocket_connect(f"/ws?token={token}") as ws:
+        message = ws.receive_json()
+        assert message["type"] == "snapshot"
+        assert message["data"]["status"] == "idle"
+        assert "step_rail" in message

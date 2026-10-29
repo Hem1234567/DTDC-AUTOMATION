@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "learned": {
+    "open_oneaccess": {
+      "selector": "OneAccessDTDC",
+      "kind": "text",
+      "learned_at": "2026-10-30T01:20:18+05:30",
+      "role": "button"
+    },
+    "open_tracking_menu": {
+      "selector": "Tracking",
+      "kind": "text",
+      "learned_at": "2026-10-30T01:20:30+05:30"
+    }
+  },
+  "steps": {
+    "open_limitless": {
+      "text": [
+        "Limitless"
+      ],
+      "css": [
+        "a:has-text('Limitless')",
+        "[title*='Limitless' i]"
+      ]
+    },
+    "click_access_dtdc": {
+      "text": [
+        "Access DTDC",
+        "Access dtdc"
+      ],
+      "css": [
+        "button:has-text('Access DTDC')",
+        "a:has-text('Access DTDC')"
+      ]
+    },
+    "click_login_with_adfs": {
+      "text": [
+        "Login with ADFS",
+        "Login with Adfs",
+        "ADFS"
+      ],
+      "css": [
+        "button:has-text('ADFS')",
+        "a:has-text('ADFS')"
+      ]
+    },
+    "dashboard_tracking": {
+      "text": [
+        "Tracking"
+      ],
+      "css": [
+        "nav >> text=Tracking",
+        "aside >> text=Tracking",
+        "[role='navigation'] >> text=Tracking"
+      ]
+    },
+    "bulk_tracking": {
+      "text": [
+        "Bulk Tracking"
+      ],
+      "css": [
+        "a:has-text('Bulk Tracking')",
+        "button:has-text('Bulk Tracking')"
+      ]
+    },
+    "detailed_format": {
+      "text": [
+        "Detailed Format",
+        "Detailed format",
+        "Detailed"
+      ],
+      "css": [
+        "label:has-text('Detailed')",
+        "[value*='detailed' i]",
+        "input[type='radio'] >> nth=1"
+      ]
+    },
+    "upload_input": {
+      "css": [
+        "input[type='file']"
+      ]
+    },
+    "track_consignment": {
+      "text": [
+        "Track Consignment",
+        "Track consignment"
+      ],
+      "css": [
+        "button:has-text('Track Consignment')"
+      ]
+    }
+  }
+}

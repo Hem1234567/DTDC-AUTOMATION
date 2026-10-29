@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dashboard · DTDC</title>
+  <style>
+    :root { --ink:#24211d; --muted:#7b756a; --line:#e4dfd4; --red:#b5483a; --paper:#faf8f3; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI",sans-serif; background:var(--paper); color:var(--ink); }
+    header { height:62px; background:#fff; border-bottom:1px solid var(--line); display:flex; align-items:center; padding:0 24px; gap:12px; }
+    .mark { width:31px;height:31px;border-radius:7px;background:var(--red);color:#fff;display:grid;place-items:center;font-weight:800;font-size:14px; }
+    header strong { font-family:Georgia,serif; font-size:18px; font-weight:600; }
+    header span { margin-left:auto; font-size:12px; color:var(--muted); }
+    .layout { display:grid; grid-template-columns:250px 1fr; min-height:calc(100vh - 62px); }
+    aside { background:#fff; border-right:1px solid var(--line); padding:22px 14px; }
+    .side-label { color:#a49d91; font-size:10px; letter-spacing:.14em; font-weight:700; padding:0 12px 10px; }
+    .side-item { display:flex; width:100%; align-items:center; gap:10px; background:none; border:0; color:#514c44; font:inherit; font-size:14px; padding:11px 12px; border-radius:8px; text-align:left; cursor:pointer; }
+    .side-item:hover, .side-item.active { background:#f7eee9; color:#8f352b; }
+    .submenu { display:none; margin:4px 0 10px 20px; padding-left:12px; border-left:1px solid #eadfd8; }
+    .submenu.open { display:block; }
+    .submenu a { display:block; color:#6f665d; text-decoration:none; font-size:13px; padding:8px 9px; border-radius:7px; }
+    .submenu a:hover { background:#f3eee7; color:#8f352b; }
+    main { padding:35px 42px; }
+    .crumb { color:#948c7f; font-size:12px; margin-bottom:8px; }
+    h1 { font-family:Georgia,serif; font-size:38px; font-weight:500; letter-spacing:-.02em; margin:0 0 6px; }
+    .sub { color:var(--muted); margin:0 0 30px; }
+    .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+    .kpi { border:1px solid var(--line); border-radius:14px; padding:20px; background:#fff; }
+    .kpi small { color:#8c857a; font-size:11px; text-transform:uppercase; letter-spacing:.08em; }
+    .kpi b { display:block; font-family:Georgia,serif; font-size:32px; font-weight:500; margin-top:10px; }
+    .note { margin-top:32px; border-radius:14px; border:1px dashed #d8d0c3; padding:22px; color:#6d665c; background:#fffdf8; font-size:14px; line-height:1.6; }
+    dialog { width:min(470px,90vw); border:0; border-radius:18px; padding:0; box-shadow:0 30px 100px rgba(30,20,10,.28); }
+    dialog::backdrop { background:rgba(35,30,26,.42); backdrop-filter:blur(2px); }
+    .modal-inner { padding:32px; }
+    .modal-inner h2 { font-family:Georgia,serif; font-size:26px; font-weight:500; margin:0 0 10px; }
+    .modal-inner p { color:#766f64; font-size:14px; line-height:1.6; margin:0 0 22px; }
+    .ok { float:right; padding:10px 22px; border:0; border-radius:8px; background:var(--red); color:white; font-weight:650; cursor:pointer; }
+    .clearfix::after { content:""; clear:both; display:block; }
+  </style>
+</head>
+<body>
+  <header><div class="mark">D</div><strong>DTDC Workspace</strong><span>Mock dashboard</span></header>
+  <div class="layout">
+    <aside aria-label="Main navigation">
+      <div class="side-label">WORKSPACE</div>
+      <button class="side-item" type="button">Home</button>
+      <button class="side-item active" id="tracking-toggle" type="button" aria-expanded="false">▸ Tracking</button>
+      <div class="submenu" id="tracking-submenu">
+        <a href="#">Live Tracking</a>
+        <a href="bulk.html" id="bulk-tracking-link">Bulk Tracking</a>
+        <a href="#">Tracking Reports</a>
+      </div>
+      <button class="side-item" type="button">Shipments</button>
+      <button class="side-item" type="button">Reports</button>
+    </aside>
+    <main>
+      <div class="crumb">Workspace / Dashboard</div>
+      <h1>Operations overview</h1>
+      <p class="sub">A local mock of the DTDC dashboard. No real data is used.</p>
+      <div class="grid">
+        <div class="kpi"><small>In transit</small><b>128</b></div>
+        <div class="kpi"><small>Delivered today</small><b>46</b></div>
+        <div class="kpi"><small>Exceptions</small><b>3</b></div>
+      </div>
+      <div class="note">
+        Choose <strong>Tracking → Bulk Tracking</strong> in the sidebar to reach the upload screen.
+        The optional announcement modal is controlled by the <code>modal=1</code> test switch.
+      </div>
+    </main>
+  </div>
+
+  <dialog id="announcement" aria-labelledby="announcement-title">
+    <div class="modal-inner clearfix">
+      <h2 id="announcement-title">Scheduled maintenance</h2>
+      <p>DTDC services will be briefly unavailable tonight at 02:00. You can continue working normally right now.</p>
+      <button class="ok" id="modal-ok" type="button">OK</button>
+    </div>
+  </dialog>
+
+  <script>
+    const submenu = document.getElementById('tracking-submenu');
+    const toggle = document.getElementById('tracking-toggle');
+    toggle.addEventListener('click', () => {
+      const open = submenu.classList.toggle('open');
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.textContent = (open ? '▾' : '▸') + ' Tracking';
+    });
+    const modalWanted = new URLSearchParams(location.search).get('modal') === '1'
+      || sessionStorage.getItem('dtdc_mock_modal') === '1';
+    if (modalWanted) {
+      const dialog = document.getElementById('announcement');
+      setTimeout(() => { if (typeof dialog.showModal === 'function') dialog.showModal(); }, 700);
+      document.getElementById('modal-ok').addEventListener('click', () => dialog.close());
+    }
+  </script>
+</body>
+</html>

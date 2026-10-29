@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bulk Tracking · DTDC</title>
+  <style>
+    :root { --ink:#24211d; --muted:#7b756a; --line:#e4dfd4; --red:#b5483a; --paper:#faf8f3; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI",sans-serif; background:var(--paper); color:var(--ink); }
+    header { height:60px; background:#fff; border-bottom:1px solid var(--line); display:flex; align-items:center; padding:0 26px; gap:12px; }
+    .mark { width:30px;height:30px;border-radius:7px;background:var(--red);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px; }
+    header strong { font-family:Georgia,serif; font-size:17px; }
+    header span { margin-left:auto; font-size:12px; color:var(--muted); }
+    main { max-width:920px; margin:42px auto 80px; padding:0 24px; }
+    .crumb { color:#948c7f; font-size:12px; margin-bottom:10px; }
+    h1 { font-family:Georgia,serif; font-size:36px; font-weight:500; letter-spacing:-.02em; margin:0 0 6px; }
+    .sub { color:var(--muted); margin:0 0 28px; }
+    .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:26px 28px; box-shadow:0 8px 30px rgba(50,40,25,.05); margin-bottom:18px; }
+    h2 { font-size:14px; margin:0 0 18px; letter-spacing:.01em; }
+    .options { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    label.option { display:flex; gap:12px; border:1px solid var(--line); border-radius:12px; padding:16px; cursor:pointer; align-items:flex-start; }
+    label.option:has(input:checked) { border-color:#c97757; background:#fff8f3; box-shadow:0 0 0 3px rgba(217,119,87,.1); }
+    label.option input { margin-top:3px; accent-color:var(--red); }
+    label.option strong { display:block; font-size:14px; margin-bottom:4px; }
+    label.option small { color:#8b8479; font-size:12px; line-height:1.45; }
+    .file-zone { border:1.5px dashed #d6cec1; border-radius:12px; padding:22px; display:flex; align-items:center; gap:16px; background:#fffdf8; }
+    .file-zone input[type=file] { font:inherit; font-size:13px; }
+    .file-meta { margin-top:12px; color:#6f685e; font-size:13px; min-height:18px; }
+    .actions { display:flex; align-items:center; gap:16px; margin-top:8px; }
+    button.primary { padding:12px 24px; border:0; border-radius:9px; background:var(--red); color:white; font-size:14px; font-weight:650; cursor:pointer; }
+    button.primary:disabled { opacity:.55; cursor:not-allowed; }
+    a.template { color:#8f352b; font-size:12px; margin-left:auto; }
+    .status { margin-top:16px; font-size:13px; color:#71695f; min-height:20px; }
+    .status.error { color:#a43a2d; }
+    .spinner { display:none; width:14px; height:14px; border:2px solid #e4d8d1; border-top-color:var(--red); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; margin-right:7px; }
+    .spinner.on { display:inline-block; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .note { color:#8c8479; font-size:12px; line-height:1.55; }
+  </style>
+</head>
+<body>
+  <header><div class="mark">D</div><strong>DTDC Operations</strong><span>Bulk Tracking · mock</span></header>
+  <main>
+    <div class="crumb">Workspace / Tracking / Bulk Tracking</div>
+    <h1>Bulk Tracking</h1>
+    <p class="sub">Upload one consignment number per row and track up to 100 dockets at a time.</p>
+
+    <form id="bulk-form">
+      <section class="card">
+        <h2>1. Choose output format</h2>
+        <div class="options">
+          <label class="option">
+            <input type="radio" name="format" value="normal" id="fmt-normal" checked>
+            <span><strong>Normal Format</strong><small>The default compact status output.</small></span>
+          </label>
+          <label class="option">
+            <input type="radio" name="format" value="detailed" id="fmt-detailed">
+            <span><strong>Detailed Format</strong><small>Includes milestone, city, pincode, booking date, weight and EDD.</small></span>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>2. Upload consignment file</h2>
+        <div class="file-zone">
+          <input type="file" id="consignment-file" name="file" accept=".xlsx,.xls,.csv" required>
+          <span class="note">Excel (.xlsx) with a header row. No blank rows.</span>
+        </div>
+        <div class="file-meta" id="file-meta">No file selected.</div>
+        <div class="actions">
+          <button class="primary" id="track-button" type="submit">Track Consignment</button>
+          <a class="template" href="/mock/files/dtdc_bulk_template.xlsx" download="dtdc_bulk_template.xlsx" id="template-download">Download Sample Template</a>
+        </div>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+      </section>
+    </form>
+
+    <p class="note">Mock notice: the Detailed Format is required for this local dry run. Changing only this option is part of the acceptance test.</p>
+  </main>
+  <script>
+    const fileInput = document.getElementById('consignment-file');
+    const meta = document.getElementById('file-meta');
+    const statusEl = document.getElementById('status');
+    const button = document.getElementById('track-button');
+    const spinner = document.createElement('span');
+    spinner.className = 'spinner';
+    button.prepend(spinner);
+
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files[0];
+      meta.textContent = file ? `${file.name} · ${(file.size/1024).toFixed(1)} KB` : 'No file selected.';
+      statusEl.className = 'status';
+      statusEl.textContent = '';
+    });
+
+    document.getElementById('bulk-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const file = fileInput.files[0];
+      if (!file) {
+        statusEl.className = 'status error';
+        statusEl.textContent = 'Choose a consignment file first.';
+        return;
+      }
+      const format = document.querySelector('input[name="format"]:checked').value;
+      if (format !== 'detailed') {
+        statusEl.className = 'status error';
+        statusEl.textContent = 'Please select Detailed Format before tracking.';
+        return;
+      }
+      const body = new FormData();
+      body.append('file', file);
+      body.append('format', format);
+      button.disabled = true;
+      spinner.classList.add('on');
+      statusEl.className = 'status';
+      statusEl.textContent = 'Processing your file…';
+      try {
+        await new Promise(resolve => setTimeout(resolve, 650));
+        const response = await fetch('/mock/api/track', { method: 'POST', body });
+        if (!response.ok) {
+          const detail = await response.text();
+          throw new Error(detail || 'The server rejected the upload.');
+        }
+        const rows = response.headers.get('X-Docket-Rows') || '?';
+        statusEl.textContent = `File accepted: ${file.name} (${rows} rows). Preparing your report…`;
+        await new Promise(resolve => setTimeout(resolve, 800));
+        const blob = await response.blob();
+        const anchor = document.createElement('a');
+        anchor.href = URL.createObjectURL(blob);
+        anchor.download = 'DTDC_Tracking_Detailed.xlsx';
+        document.body.appendChild(anchor);
+        anchor.click();
+        URL.revokeObjectURL(anchor.href);
+        anchor.remove();
+        statusEl.textContent = `Report generated for ${file.name}. Download started.`;
+        setTimeout(() => { window.__dtdcReportReady = true; }, 100);
+      } catch (error) {
+        statusEl.className = 'status error';
+        statusEl.textContent = String(error.message || error);
+      } finally {
+        button.disabled = false;
+        spinner.classList.remove('on');
+      }
+    });
+  </script>
+</body>
+</html>

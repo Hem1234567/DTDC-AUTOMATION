@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en" data-theme="system" data-motion="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="office-token" content="__OFFICE_TOKEN__">
+  <meta name="color-scheme" content="light dark">
+  <title>DTDC Office — consignment studio</title>
+  <link rel="stylesheet" href="/web/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <div class="brand">
+        <canvas id="brand-canvas" width="32" height="32" aria-hidden="true"></canvas>
+        <div class="brand-text">
+          <span class="brand-name">DTDC</span>
+          <span class="brand-sub">Office</span>
+        </div>
+      </div>
+      <nav class="side-nav">
+        <button class="side-link is-active" data-nav="home" type="button" aria-current="page">
+          <span class="side-icon" aria-hidden="true">✳</span><span>New run</span>
+        </button>
+        <button class="side-link" data-nav="history" type="button">
+          <span class="side-icon" aria-hidden="true">◷</span><span>Run history</span>
+        </button>
+        <button class="side-link" data-nav="settings" type="button">
+          <span class="side-icon" aria-hidden="true">◎</span><span>Settings</span>
+        </button>
+      </nav>
+      <div class="sidebar-note" id="sidebar-note">
+        <span class="sidebar-note-dot" id="sidebar-status-dot"></span>
+        <div>
+          <strong id="sidebar-status-title">The office is quiet</strong>
+          <span id="sidebar-status-text">Paste consignments to wake it up.</span>
+        </div>
+      </div>
+      <div class="sidebar-foot">
+        <button class="ghost-icon" id="theme-btn-side" type="button" aria-label="Switch theme" title="Switch theme (T)">◐</button>
+        <span class="version">v2.0.0</span>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobile-menu" type="button" aria-label="Open navigation">☰</button>
+        <div class="product-mark">
+          <span class="product-name">DTDC Office</span>
+          <span class="product-sub">consignment studio</span>
+        </div>
+
+        <div class="view-switcher" id="view-switcher" role="radiogroup" aria-label="View mode">
+          <div class="switch-pill" id="switch-pill" aria-hidden="true"></div>
+          <button class="switch-btn is-active" role="radio" aria-checked="true" tabindex="0" data-view="office" type="button" title="Office view (1)">
+            <span aria-hidden="true">▦</span><span>Office</span>
+          </button>
+          <button class="switch-btn" role="radio" aria-checked="false" tabindex="-1" data-view="dashboard" type="button" title="Dashboard view (2)">
+            <span aria-hidden="true">▤</span><span>Dashboard</span>
+          </button>
+          <button class="switch-btn" role="radio" aria-checked="false" tabindex="-1" data-view="split" type="button" title="Split view (3)">
+            <span aria-hidden="true">◫</span><span>Split</span>
+          </button>
+        </div>
+
+        <div class="topbar-actions">
+          <span class="status-pill status-idle" id="status-pill" aria-live="polite">Idle</span>
+          <button class="btn btn-secondary btn-compact" id="pause-btn" type="button" hidden>Pause</button>
+          <button class="btn btn-secondary btn-compact" id="resume-btn" type="button" hidden>Resume</button>
+          <button class="btn btn-ghost btn-compact danger-text" id="cancel-btn" type="button" hidden>Cancel</button>
+          <button class="ghost-icon" id="help-btn" type="button" aria-label="Open the guided tour" title="Guided tour">?</button>
+          <button class="ghost-icon" id="theme-btn" type="button" aria-label="Switch theme" title="Switch theme (T)">◐</button>
+        </div>
+      </header>
+
+      <main id="main" tabindex="-1">
+        <!-- HOME -->
+        <section class="screen screen-home" id="screen-home">
+          <div class="home-wrap">
+            <div class="home-heading reveal">
+              <span class="eyebrow"><span class="eyebrow-dot"></span>Consignment intake</span>
+              <h1>Paste your consignments</h1>
+              <p class="lede">A company name on its own line, then its DTDC docket numbers. The office builds the sheets, guides the tracking, and hands you clean workbooks.</p>
+            </div>
+
+            <div class="home-grid">
+              <div class="composer-card card reveal">
+                <label class="sr-only" for="consignment-input">Company names and consignment numbers</label>
+                <textarea id="consignment-input" class="composer-input" spellcheck="false" autocomplete="off"
+                  placeholder="ABC Traders&#10;D1234567890,D1234567891,D1234567892&#10;XYZ Exports&#10;7000012345,7000012346"></textarea>
+                <div class="composer-meta">
+                  <button class="link-btn" id="load-example" type="button">Load example</button>
+                  <span id="input-count" class="muted">0 companies · 0 dockets</span>
+                  <button class="btn btn-primary" id="parse-button" type="button">Parse consignments</button>
+                </div>
+                <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Drop a text file with consignments">
+                  <span class="dropzone-icon" aria-hidden="true">↓</span>
+                  <span>Drop a <strong>.txt</strong> file here, or press to choose one</span>
+                  <input type="file" id="file-input" accept=".txt,text/plain" hidden>
+                </div>
+                <p class="field-error" id="input-error" role="alert" hidden></p>
+              </div>
+
+              <aside class="home-aside">
+                <div class="idle-office-card reveal" id="home-office-card">
+                  <canvas id="home-office" width="480" height="170" aria-label="A quiet pixel-art office with sleeping agents"></canvas>
+                  <div class="idle-office-caption">
+                    <div>
+                      <strong>Your virtual office</strong>
+                      <span>Eleven agents, one job each. They wake up when you start a run.</span>
+                    </div>
+                    <span class="sleep-chip">Zzz</span>
+                  </div>
+                </div>
+
+                <div class="how-card card reveal">
+                  <span class="eyebrow">How it works</span>
+                  <ol class="how-list">
+                    <li><span>01</span><div><strong>Paste &amp; review</strong><p>We group companies, remove duplicates, and reject bad tokens before anything is sent.</p></div></li>
+                    <li><span>02</span><div><strong>Log in if needed</strong><p>ADFS and MFA stay in your hands. The saved browser session is reused when it is valid.</p></div></li>
+                    <li><span>03</span><div><strong>Watch the office</strong><p>Only Detailed Format changes. Each report is downloaded, cleaned, and inspected.</p></div></li>
+                    <li><span>04</span><div><strong>Collect the files</strong><p>One <code>{company}_tracked.xlsx</code> per company, with exactly 11 columns.</p></div></li>
+                  </ol>
+                </div>
+
+                <div class="resume-card card" id="resume-card" hidden>
+                  <span class="eyebrow">Unfinished run found</span>
+                  <strong id="resume-title">Continue where the office stopped</strong>
+                  <p id="resume-detail" class="muted"></p>
+                  <button class="btn btn-secondary" id="resume-run-btn" type="button">Resume previous run</button>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </section>
+
+        <!-- PREVIEW -->
+        <section class="screen screen-preview" id="screen-preview" hidden>
+          <div class="screen-wrap">
+            <div class="screen-heading reveal">
+              <button class="back-link" id="preview-back" type="button">← Back to edit</button>
+              <span class="eyebrow"><span class="eyebrow-dot"></span>Intake Clerk</span>
+              <h1>Review the office queue</h1>
+              <p class="lede" id="preview-lede">Check the groups, rename a company if needed, then wake up the office.</p>
+            </div>
+            <div id="parse-notices"></div>
+            <div class="preview-summary" id="preview-summary"></div>
+            <div class="preview-list" id="preview-list"></div>
+            <div class="preview-actions">
+              <button class="btn btn-ghost" id="preview-back-2" type="button">Back to edit</button>
+              <div class="preview-action-right">
+                <span class="muted" id="preview-start-note">The office will process companies one at a time.</span>
+                <button class="btn btn-primary btn-lg" id="start-office-btn" type="button">Start Office <span aria-hidden="true">→</span></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RUN -->
+        <section class="screen screen-run" id="screen-run" hidden>
+          <div class="replay-bar" id="replay-bar" hidden>
+            <span class="live-dot"></span>
+            <strong>Replaying a past run</strong>
+            <span id="replay-progress">0%</span>
+            <div class="replay-speed" role="group" aria-label="Replay speed">
+              <button type="button" data-replay-speed="1" class="is-active">1×</button>
+              <button type="button" data-replay-speed="2">2×</button>
+              <button type="button" data-replay-speed="4">4×</button>
+            </div>
+            <button class="btn btn-ghost btn-compact" id="stop-replay" type="button">Stop replay</button>
+          </div>
+          <div class="clarity-top">
+            <div class="now-banner" id="now-banner" aria-live="polite"></div>
+            <div class="step-rail" id="step-rail" aria-label="Run stages"></div>
+            <div class="company-queue" id="company-queue" aria-label="Company queue"></div>
+          </div>
+
+          <div class="run-body" id="run-body">
+            <div class="run-main" id="run-main">
+              <div class="view-panel office-view is-active" id="view-office">
+                <div class="office-frame">
+                  <div class="office-host" id="office-host-office"></div>
+                  <div class="office-toolbar" id="office-toolbar">
+                    <div class="toolbar-group speed-group" role="group" aria-label="Animation speed">
+                      <button type="button" class="tool-btn" data-speed="0.5">0.5×</button>
+                      <button type="button" class="tool-btn is-active" data-speed="1">1×</button>
+                      <button type="button" class="tool-btn" data-speed="2">2×</button>
+                    </div>
+                    <button type="button" class="tool-btn" id="demo-toggle" title="Slow down each state so fast steps stay visible">Demo</button>
+                    <button type="button" class="tool-btn is-active" id="follow-toggle" title="Camera follows the active agent">Follow</button>
+                    <button type="button" class="tool-btn is-active" id="spotlight-toggle" title="Dim inactive rooms">Spotlight</button>
+                    <button type="button" class="tool-btn" id="explain-toggle" title="Show an extra plain-language explanation">Explain</button>
+                    <button type="button" class="tool-btn" id="legend-btn" title="Open the office legend">Legend</button>
+                    <button type="button" class="tool-btn" id="activity-toggle" title="Show or hide the activity feed">Activity</button>
+                  </div>
+                  <div class="live-preview-card" id="live-preview-office" data-preview-host="office">
+                    <div class="preview-head">
+                      <span class="live-badge"><span class="live-dot"></span>Live</span>
+                      <span class="preview-title" data-preview-title>Browser preview</span>
+                      <button class="mini-btn" type="button" data-preview-expand aria-label="Expand browser preview">⤢</button>
+                    </div>
+                    <div class="preview-image-wrap">
+                      <img data-preview-image alt="Live thumbnail of the automated DTDC browser">
+                      <div class="preview-private" data-preview-private>Login page hidden for privacy</div>
+                    </div>
+                    <div class="preview-meta"><span data-preview-host-label>Waiting for the browser</span><span data-preview-time></span></div>
+                  </div>
+                </div>
+                <div class="event-ticker" id="event-ticker" aria-label="Recent events"></div>
+              </div>
+
+              <div class="view-panel dashboard-view" id="view-dashboard">
+                <div id="dashboard-root"></div>
+              </div>
+
+              <div class="view-panel split-view" id="view-split">
+                <div class="split-left" id="split-left">
+                  <div class="split-office-head">
+                    <span class="eyebrow">Office</span>
+                    <span class="muted" id="split-office-hint">The same live run</span>
+                  </div>
+                  <div class="office-host" id="office-host-split"></div>
+                  <div class="live-preview-card compact" id="live-preview-split" data-preview-host="split">
+                    <div class="preview-head">
+                      <span class="live-badge"><span class="live-dot"></span>Live</span>
+                      <span class="preview-title" data-preview-title>Browser preview</span>
+                    </div>
+                    <div class="preview-image-wrap">
+                      <img data-preview-image alt="Live thumbnail of the automated DTDC browser">
+                      <div class="preview-private" data-preview-private>Login page hidden for privacy</div>
+                    </div>
+                  </div>
+                </div>
+                <button class="split-divider" id="split-divider" type="button" aria-label="Drag to resize Split view" title="Drag to resize. Double-click to reset."></button>
+                <div class="split-right" id="split-dashboard-root"></div>
+              </div>
+            </div>
+
+            <aside class="activity-panel" id="activity-panel" aria-label="Activity feed">
+              <div class="activity-head">
+                <div>
+                  <span class="eyebrow">Activity</span>
+                  <strong id="activity-count">Waiting for the run</strong>
+                </div>
+                <button class="mini-btn" id="activity-collapse" type="button" aria-label="Collapse activity panel">×</button>
+              </div>
+              <div class="activity-filter" id="activity-filter" hidden>
+                <span id="activity-filter-label"></span>
+                <button type="button" id="activity-filter-clear">Clear</button>
+              </div>
+              <div class="activity-feed" id="activity-feed" role="log" aria-live="off"></div>
+              <div class="activity-foot">
+                <label class="switch-label"><input type="checkbox" id="autoscroll-feed" checked> Auto-scroll</label>
+              </div>
+            </aside>
+          </div>
+          <div class="sr-only" id="canvas-alt" aria-live="polite"></div>
+          <div class="office-tooltip" id="office-tooltip" hidden></div>
+        </section>
+
+        <!-- RESULTS -->
+        <section class="screen screen-results" id="screen-results" hidden>
+          <div class="screen-wrap results-wrap" id="results-wrap"></div>
+        </section>
+
+        <!-- HISTORY -->
+        <section class="screen screen-history" id="screen-history" hidden>
+          <div class="screen-wrap">
+            <div class="screen-heading reveal">
+              <span class="eyebrow"><span class="eyebrow-dot"></span>Archive</span>
+              <h1>Run history</h1>
+              <p class="lede">Every run keeps its event log, screenshots, report and final workbooks.</p>
+            </div>
+            <div id="history-list"></div>
+          </div>
+        </section>
+
+        <!-- SETTINGS -->
+        <section class="screen screen-settings" id="screen-settings" hidden>
+          <div class="screen-wrap">
+            <div class="screen-heading reveal">
+              <span class="eyebrow"><span class="eyebrow-dot"></span>Preferences</span>
+              <h1>Settings</h1>
+              <p class="lede">Timeouts, selectors, column aliases, theme and motion. Changes are saved to <code>config.yaml</code>.</p>
+            </div>
+            <div id="settings-root"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="toast-region" id="toast-region" aria-live="polite"></div>
+  <div id="modal-root"></div>
+  <div id="tour-root"></div>
+  <div id="drawer-root"></div>
+  <div class="mobile-backdrop" id="mobile-backdrop" hidden></div>
+  <div id="boot-splash" class="boot-splash">
+    <span class="spark-loader" aria-hidden="true"></span>
+    <span>Opening the office…</span>
+  </div>
+  <script type="module" src="/web/app.js"></script>
+</body>
+</html>

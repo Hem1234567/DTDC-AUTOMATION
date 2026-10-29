@@ -1,0 +1,10 @@
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+playwright>=1.45,<2
+openpyxl>=3.1,<4
+pandas>=2.0,<3
+PyYAML>=6.0,<7
+Pillow>=10.0,<12
+pytest>=8.0,<10
+pytest-asyncio>=0.23,<2
+httpx>=0.27,<1

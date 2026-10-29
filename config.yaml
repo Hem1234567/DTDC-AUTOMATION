@@ -1,0 +1,140 @@
+# DTDC Office configuration. Every value here is editable from Settings.
+server_host: 127.0.0.1
+server_port: auto
+open_browser: true
+headless: false
+browser_profile_dir: browser_profile
+portal_url: https://workspace.dtdc.com
+use_mock_site: false
+
+timeouts_seconds:
+  action: 20
+  navigation: 60
+  download: 180
+  manual_login: 600
+
+retries:
+  per_step: 2
+  per_company: 1
+  backoff_seconds:
+    - 2
+    - 5
+
+chunk_size: 100
+missing_row_policy: append_row
+order_like_input: false
+output_folder: ""
+zip_outputs: true
+date_format: ""          # optional; blank keeps DTDC's original date text
+
+# Set by the mapping confirmation flow. Do not edit unless you know the raw headers.
+source_mapping: {}
+mapping_confirmed: false
+
+ui:
+  theme: system
+  reduced_motion: system
+  sound: false
+  office_speed: 1.0
+  default_view: office
+  remember_last_view: true
+  show_onboarding_tour: true
+  explain_mode: false
+  spotlight_active_room: true
+  live_browser_preview: true
+  browser_preview_interval_ms: 2000
+  demo_mode: false
+  demo_state_min_ms: 600
+  follow_action: true
+
+column_aliases:
+  S.No:
+    - s no
+    - serial no
+    - sr no
+    - serial number
+  CnNo:
+    - cn no
+    - cnno
+    - consignment no
+    - consignment number
+    - docket no
+    - docket number
+    - awb no
+    - awb number
+    - reference number
+  Last Milestone:
+    - last milestone
+    - current status
+    - status
+    - last status
+    - latest status
+  Destination City:
+    - destination city
+    - dest city
+    - destination
+    - consignee city
+  Destination Pincode:
+    - destination pincode
+    - destination pin
+    - dest pincode
+    - pincode
+    - consignee pincode
+  Booking Date:
+    - booking date
+    - booked on
+    - booking dt
+  Weight:
+    - weight
+    - charged weight
+    - actual weight
+    - wt
+  No. of Pieces:
+    - no of pieces
+    - no. of pieces
+    - pieces
+    - piece count
+    - no of pcs
+  EDD Date:
+    - edd
+    - edd date
+    - expected delivery date
+    - expected date of delivery
+
+milestone_groups:
+  Delivered:
+    - delivered
+  Out for Delivery:
+    - out for delivery
+    - ofd
+  In Transit:
+    - in transit
+    - reached
+    - dispatched
+    - arrived
+    - departed
+    - forwarded
+  Booked / Picked Up:
+    - booked
+    - picked up
+    - pickup
+    - manifested
+  Exception / Hold:
+    - held
+    - hold
+    - undelivered
+    - attempt
+    - address
+    - refused
+    - damaged
+  RTO / Returned:
+    - rto
+    - return to origin
+    - returned
+  Not Found:
+    - not found in dtdc output
+
+# Test-only hooks. They are ignored unless use_mock_site is true.
+mock_auto_login: false
+mock_adfs_email: demo@example.test
+mock_step_delay_ms: 250
