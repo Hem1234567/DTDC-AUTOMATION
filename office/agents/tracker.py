@@ -342,7 +342,12 @@ class Tracker:
             step=8,
             plain_english=f"The {job.name} sheet is going into DTDC's upload control.",
         )
-        await session.choose_upload_file(job.input_path, ["Choose File", "Choose file", "Browse"])
+        # The real DTDC Bulk Tracking page (Flutter canvas) uses a hidden
+        # input[name='consg_number'] wired to a visible "Choose File" button.
+        await session.choose_upload_file(
+            job.input_path,
+            ["Choose File", "Choose file", "Browse", "Upload"],
+        )
         await human_pause(400, 800)
         body = ""
         try:
@@ -350,9 +355,20 @@ class Tracker:
         except Exception:
             pass
         confirmed_dialog = "file selected successfully" in body.lower()
+        # The real Flutter UI pops an "Ok" confirmation dialog after accepting a file.
         if confirmed_dialog or await session.page.get_by_role("button", name="Ok", exact=True).count():
-            await session.click_flutter_ok(timeout_s=3.0)
+            await session.click_flutter_ok(timeout_s=4.0)
             confirmed_dialog = True
+        # Also check for "Okay" variant used on some builds
+        if not confirmed_dialog:
+            try:
+                okay = session.page.get_by_role("button", name="Okay", exact=True)
+                if await okay.count() and await okay.first.is_visible():
+                    await okay.first.click(timeout=3000)
+                    await session.settle(500)
+                    confirmed_dialog = True
+            except Exception:
+                pass
         accepted = (
             confirmed_dialog
             or Path(job.input_path).name in body
@@ -394,21 +410,39 @@ class Tracker:
             step=9,
             plain_english="The Tracker is submitting the sheet and waiting for DTDC to prepare the report.",
         )
-        try:
-            await session.click_step(
+        # On the real DTDC Limitless Bulk Tracking page the button is "Download Report".
+        # On some builds it may be labelled "Track Consignment".
+        submitted = False
+        if bool(session.config.get("use_mock_site")):
+            try:
+                await session.click_step(
+                    "track_consignment",
+                    text_candidates=["Track Consignment", "Track consignment"],
+                    css_candidates=["button:has-text('Track Consignment')"],
+                    timeout_ms=10000,
+                )
+                submitted = True
+            except Exception:
+                submitted = False
+        else:
+            for step_key, texts, css in (
+                ("download_report",   ["Download Report"],   ["button:has-text('Download Report')", "flt-semantics[role='button']:has-text('Download Report')"]),
+                ("track_consignment", ["Track Consignment", "Track consignment"], ["button:has-text('Track Consignment')"]),
+            ):
+                try:
+                    await session.click_step(step_key, text_candidates=texts, css_candidates=css, timeout_ms=12000)
+                    submitted = True
+                    break
+                except Exception:
+                    continue
+        if not submitted:
+            await session.screenshot("step09_submit_failed", step=9, company=job.name, tag="error")
+            raise SelectorNotFound(
                 "download_report",
-                text_candidates=["Download Report"],
-                css_candidates=["button:has-text('Download Report')"],
-                timeout_ms=12000,
-            )
-        except Exception:
-            await session.click_step(
-                "track_consignment",
-                text_candidates=["Track Consignment", "Track consignment"],
-                css_candidates=["button:has-text('Track Consignment')"],
-                timeout_ms=10000,
+                "Neither 'Download Report' nor 'Track Consignment' was found on the Bulk Tracking page.",
             )
         await human_pause(400, 800)
+
         # The current Flutter UI can answer with an error dialog instead of a
         # download. Watch briefly for either a real download event or the
         # dialog so the courier does not sit for the full timeout.
@@ -438,6 +472,17 @@ class Tracker:
         if dialog_error:
             await session.screenshot("step09_track_error", step=9, company=job.name, tag="error")
             raise RuntimeError(f"DTDC did not create a report: {dialog_error}")
+        if await session.confirm_flutter_success(timeout_s=2.0):
+            await self.manager.emit(
+                type="agent_message",
+                agent=self.id,
+                state="success",
+                company=job.name,
+                task="Download Complete confirmed",
+                detail="Dismissed the DTDC “Success! File Download Complete!” dialog.",
+                step=9,
+                plain_english="DTDC says the report download is complete. The Courier can collect it.",
+            )
         # Give the page a moment to show validation or processing feedback.
         try:
             await session.page.wait_for_timeout(500)

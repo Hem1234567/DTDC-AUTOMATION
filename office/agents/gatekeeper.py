@@ -145,8 +145,31 @@ class Gatekeeper:
         oneaccess_attempted = False
         adfs_attempted = False
         human_rounds = 0
+        session_resets = 0
         for _ in range(18):
             await self.manager.checkpoint()
+            if await session.has_session_expired():
+                session_resets += 1
+                await session.screenshot("step05_session_expired", step=5, company="", tag="expired")
+                await self.manager.emit(
+                    type="warning",
+                    agent=self.id,
+                    state="working",
+                    task="The HySecure session had expired",
+                    detail="DTDC reported that the session expired or the account is open in another client. Reopening the workspace.",
+                    step=5,
+                    plain_english="The old DTDC session was no longer valid. The Gatekeeper is opening the workspace again.",
+                )
+                await session.dismiss_session_expired()
+                if session_resets > 2:
+                    raise LoginTimeout(
+                        "The DTDC account session is still active in another browser/client. "
+                        "Close the other DTDC session, then retry."
+                    )
+                await session.navigate(self.manager.portal_url)
+                oneaccess_attempted = False
+                adfs_attempted = False
+                continue
             if await session.is_dashboard():
                 return
             if await session.is_limitless_login():
@@ -205,6 +228,11 @@ class Gatekeeper:
                     "Complete ADFS/MFA in the browser window. The office never reads or stores MFA codes."
                 )
                 human_rounds += 1
+                continue
+            if await session.is_limitless_root():
+                # Flutter loads after the URL changes. Never fall through to a
+                # public Tracking page while the real dashboard is still loading.
+                await session.page.wait_for_timeout(900)
                 continue
             # Unknown intermediate page (SSO spinner, error, MFA page, etc.).
             await self._wait_for_human(

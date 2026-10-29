@@ -4,13 +4,60 @@
     "open_oneaccess": {
       "selector": "OneAccessDTDC",
       "kind": "text",
-      "learned_at": "2026-10-30T01:20:18+05:30",
+      "learned_at": "2026-10-30T15:08:42+05:30",
       "role": "button"
     },
     "open_tracking_menu": {
       "selector": "Tracking",
       "kind": "text",
-      "learned_at": "2026-10-30T01:20:30+05:30"
+      "learned_at": "2026-10-30T15:18:40+05:30"
+    },
+    "open_limitless": {
+      "selector": "Limitless",
+      "kind": "text",
+      "learned_at": "2026-10-30T15:18:27+05:30"
+    },
+    "click_limitless_adfs": {
+      "selector": "Login with ADFS",
+      "kind": "text",
+      "learned_at": "2026-10-30T15:09:00+05:30",
+      "role": "button"
+    },
+    "click_bulk_tracking": {
+      "selector": "Bulk Tracking",
+      "kind": "text",
+      "learned_at": "2026-10-30T09:53:39+05:30",
+      "role": "button"
+    },
+    "click_access_dtdc": {
+      "selector": "Access DTDC",
+      "kind": "text",
+      "learned_at": "2026-10-30T15:18:28+05:30",
+      "role": "link"
+    },
+    "click_login_with_adfs": {
+      "selector": "Login with ADFS",
+      "kind": "text",
+      "learned_at": "2026-10-30T15:18:30+05:30",
+      "role": "link"
+    },
+    "track_consignment": {
+      "selector": "Track Consignment",
+      "kind": "text",
+      "learned_at": "2026-10-30T15:19:52+05:30",
+      "role": "button"
+    },
+    "upload_input": {
+      "selector": "Choose File",
+      "kind": "text",
+      "learned_at": "2026-10-30T10:03:25+05:30",
+      "role": "button"
+    },
+    "download_report": {
+      "selector": "Download Report",
+      "kind": "text",
+      "learned_at": "2026-10-30T10:03:41+05:30",
+      "role": "button"
     }
   },
   "steps": {
@@ -20,7 +67,9 @@
       ],
       "css": [
         "a:has-text('Limitless')",
-        "[title*='Limitless' i]"
+        "[title*='Limitless' i]",
+        "td:has-text('Limitless')",
+        "[href*='limitless' i]"
       ]
     },
     "click_access_dtdc": {
@@ -30,7 +79,8 @@
       ],
       "css": [
         "button:has-text('Access DTDC')",
-        "a:has-text('Access DTDC')"
+        "a:has-text('Access DTDC')",
+        "input[value*='Access' i]"
       ]
     },
     "click_login_with_adfs": {
@@ -41,26 +91,29 @@
       ],
       "css": [
         "button:has-text('ADFS')",
-        "a:has-text('ADFS')"
+        "a:has-text('ADFS')",
+        "flt-semantics[role='button']:has-text('ADFS')"
       ]
     },
-    "dashboard_tracking": {
+    "open_tracking_menu": {
       "text": [
         "Tracking"
       ],
       "css": [
         "nav >> text=Tracking",
         "aside >> text=Tracking",
-        "[role='navigation'] >> text=Tracking"
+        "[role='navigation'] >> text=Tracking",
+        "flt-semantics[role='button']:has-text('Tracking')"
       ]
     },
-    "bulk_tracking": {
+    "click_bulk_tracking": {
       "text": [
         "Bulk Tracking"
       ],
       "css": [
         "a:has-text('Bulk Tracking')",
-        "button:has-text('Bulk Tracking')"
+        "button:has-text('Bulk Tracking')",
+        "flt-semantics:has-text('Bulk Tracking')"
       ]
     },
     "detailed_format": {
@@ -76,8 +129,27 @@
       ]
     },
     "upload_input": {
+      "text": [
+        "Choose File",
+        "Choose file",
+        "Upload",
+        "Browse"
+      ],
       "css": [
-        "input[type='file']"
+        "input[type='file']",
+        "input[name='consg_number']",
+        "input[name='consignment']"
+      ]
+    },
+    "download_report": {
+      "text": [
+        "Download Report",
+        "Download report"
+      ],
+      "css": [
+        "button:has-text('Download Report')",
+        "flt-semantics[role='button']:has-text('Download Report')",
+        "input[type='submit'][value*='Download' i]"
       ]
     },
     "track_consignment": {
@@ -86,7 +158,8 @@
         "Track consignment"
       ],
       "css": [
-        "button:has-text('Track Consignment')"
+        "button:has-text('Track Consignment')",
+        "flt-semantics[role='button']:has-text('Track Consignment')"
       ]
     }
   }

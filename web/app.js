@@ -97,7 +97,7 @@ class OfficeApp {
       'view-office', 'view-dashboard', 'view-split', 'office-host-office', 'office-host-split',
       'activity-panel', 'activity-feed', 'activity-count', 'activity-filter', 'activity-filter-label',
       'activity-filter-clear', 'activity-collapse', 'activity-toggle', 'autoscroll-feed',
-      'dashboard-root', 'split-dashboard-root', 'split-divider', 'split-left', 'live-preview-office',
+      'dashboard-root', 'split-dashboard-root', 'split-divider', 'split-left', 'split-activity', 'live-preview-office',
       'live-preview-split', 'results-wrap', 'history-list', 'settings-root', 'modal-root', 'toast-region',
       'tour-root', 'drawer-root', 'boot-splash', 'office-tooltip', 'sidebar-note', 'sidebar-status-dot',
       'sidebar-status-title', 'sidebar-status-text', 'replay-bar', 'replay-progress', 'stop-replay',
@@ -861,6 +861,7 @@ class OfficeApp {
     this.dashboard.mount({ run: this.state.run, stats: this.state.stats, events: this.state.events, settings: this.state.settings });
     this.clarity.update(this.state.run, this.state.events);
     this.preview.update(this.state.run, this.state.run.preview);
+    this.renderSplitActivity();
     if (!this.state.activityFilter || this.state.activityFilter === event.agent || this.state.activityFilter === event.to_agent) {
       this.appendActivityEvent(event);
     }
@@ -1109,6 +1110,7 @@ class OfficeApp {
     }
     if (view === 'split') {
       this.dashboard.renderCompact({ run: this.state.run, stats: this.state.stats, events: this.state.events });
+      this.renderSplitActivity();
     }
     this.updateViewSwitchState();
   }
@@ -1183,6 +1185,7 @@ class OfficeApp {
     this.applyViewLayout(true);
     this.dashboard.mount({ run, stats: this.state.stats, events: this.state.events, settings: this.state.settings });
     this.preview.update(run, run.preview || this.state.stats?.preview);
+    this.renderSplitActivity();
     this.office.setRun(run);
     for (const event of this.state.events.slice(-45)) {
       try { this.office.applyEvent(event); } catch (error) { console.warn('Office event skipped', error); }
@@ -1221,6 +1224,21 @@ class OfficeApp {
       ? Object.entries(run.agents || {}).map(([id, a]) => `${a.name || ALL_AGENT_NAMES[id] || id}: ${humanStatus(a.state)}, ${a.task || 'waiting'}.`)
       : [];
     el.textContent = `Pixel office. ${parts.join(' ')}`;
+  }
+
+  renderSplitActivity() {
+    const root = this.dom['split-activity'];
+    if (!root) return;
+    const events = this.filteredFeedEvents().slice(-6).reverse();
+    root.innerHTML = `<div class="split-activity-head"><span class="eyebrow">Latest activity</span><span class="muted">${this.state.events.length} events</span></div>
+      ${events.length ? `<div class="split-activity-list">${events.map((event) => {
+        const agent = event.agent || event.to_agent || 'manager';
+        return `<div class="split-event" data-level="${event.type === 'error' ? 'error' : event.type === 'warning' ? 'warning' : 'info'}">
+          <canvas width="18" height="18" data-split-avatar="${escapeHTML(agent)}" aria-hidden="true"></canvas>
+          <span class="split-event-body"><strong>${escapeHTML(ALL_AGENT_NAMES[agent] || agent)}</strong><span>${escapeHTML(timeAgo(event.ts))}</span><p>${escapeHTML(truncate(event.plain_english || event.task || event.detail || '', 150))}</p></span>
+        </div>`;
+      }).join('')}</div>` : '<div class="split-activity-empty">The next event will appear here.</div>'}`;
+    root.querySelectorAll('[data-split-avatar]').forEach((canvas) => drawAgentPortrait(canvas, canvas.dataset.splitAvatar, 18));
   }
 
   onStageClick(stage, step) {
@@ -1820,16 +1838,26 @@ class OfficeApp {
             <button type="button" data-settings-nav="settings-selectors">Selectors</button>
           </nav>
           <div class="settings-sections">
-            <section class="settings-card card" id="settings-credentials"><h2>DTDC credentials</h2><p>Store your own DTDC sign-in locally. The password is encrypted with Windows DPAPI and is never returned to this page or written to <code>config.yaml</code>, logs or event history.</p>
-              <div class="credential-status ${credentials.configured ? 'is-on' : ''}" id="cred-status">${credentials.configured ? `Saved${credentials.updated_at ? ` · updated ${escapeHTML(new Date(credentials.updated_at).toLocaleString())}` : ''}` : 'No credentials saved — the browser will wait for you to sign in.'}</div>
-              <div class="form-grid">
-                <div class="form-field"><label for="cred-username">DTDC username</label><input id="cred-username" type="text" autocomplete="username" value="${escapeHTML(credentials.username || '')}" placeholder="Dtdcexp\\username"><small>This is the ADFS / OneAccess account shown in the portal.</small></div>
-                <div class="form-field"><label for="cred-password">Password</label><div class="password-wrap"><input id="cred-password" type="password" autocomplete="current-password" placeholder="${credentials.configured ? 'Saved — leave blank to keep it' : 'Enter password'}"><button class="ghost-icon" type="button" data-cred-show aria-label="Show password">◉</button></div><small>Saving with a blank password keeps the existing one.</small></div>
+            <section class="settings-card card" id="settings-credentials"><h2>🔑 DTDC Credentials</h2>
+              <div class="settings-flow-banner">
+                <span class="flow-step">workspace.dtdc.com</span><span class="flow-arrow">→</span>
+                <span class="flow-step">OneAccess</span><span class="flow-arrow">→</span>
+                <span class="flow-step">ADFS Login</span><span class="flow-arrow">→</span>
+                <span class="flow-step">Web Applications</span><span class="flow-arrow">→</span>
+                <span class="flow-step">Limitless</span><span class="flow-arrow">→</span>
+                <span class="flow-step">Bulk Tracking</span>
               </div>
-              <div class="toggle-row"><div class="toggle-copy"><strong>Use saved credentials automatically</strong><span>Fills the DTDC and ADFS sign-in fields. MFA and CAPTCHA remain yours.</span></div><label class="toggle"><input id="cred-auto" type="checkbox" ${credentials.auto_login ? 'checked' : ''}><span></span></label></div>
+              <p>Store your DTDC sign-in credentials locally. When <strong>Auto-login</strong> is on, the office fills the OneAccess username/password and the ADFS fields automatically — MFA and CAPTCHA always remain yours. The password is encrypted with <strong>Windows DPAPI</strong> and never written to <code>config.yaml</code>, logs, or event history.</p>
+              <div class="credential-status ${credentials.configured ? 'is-on' : ''}" id="cred-status">${credentials.configured ? `✓ Credentials saved${credentials.updated_at ? ` · updated ${escapeHTML(new Date(credentials.updated_at).toLocaleString())}` : ''}` : '⚠ No credentials saved — the browser will pause at each login screen.'}</div>
+              <div class="form-grid">
+                <div class="form-field"><label for="cred-username">DTDC username</label><input id="cred-username" type="text" autocomplete="username" value="${escapeHTML(credentials.username || '')}" placeholder="Dtdcexp\\username"><small>Format: <code>DOMAIN\\username</code> — the ADFS / OneAccess account shown in the portal.</small></div>
+                <div class="form-field"><label for="cred-password">Password</label><div class="password-wrap"><input id="cred-password" type="password" autocomplete="current-password" placeholder="${credentials.configured ? 'Saved — leave blank to keep current password' : 'Enter your DTDC password'}"><button class="ghost-icon" type="button" data-cred-show aria-label="Show password">◉</button></div><small>Leaving blank when saving keeps the existing password.</small></div>
+              </div>
+              <div class="toggle-row"><div class="toggle-copy"><strong>Use saved credentials automatically</strong><span>Fills the OneAccess &amp; ADFS sign-in fields. MFA and CAPTCHA remain yours to complete.</span></div><label class="toggle"><input id="cred-auto" type="checkbox" ${credentials.auto_login ? 'checked' : ''}><span></span></label></div>
               <div class="credential-actions"><button class="btn btn-primary btn-compact" type="button" data-cred-save>Save credentials</button><button class="btn btn-ghost btn-compact" type="button" data-cred-clear ${credentials.configured ? '' : 'disabled'}>Clear saved credentials</button></div>
-              <p class="security-note">The local API only reports whether credentials are configured. It never returns the saved password. The browser profile itself may also keep a DTDC session; clear it with Logout on the portal when needed.</p>
+              <p class="security-note">🔒 The API only reports whether credentials are configured — it never returns the saved password. The browser profile may also hold a DTDC session cookie; use the portal's Logout link to clear it when needed.</p>
             </section>
+
             <section class="settings-card card" id="settings-run"><h2>Run behavior</h2><p>These are the defaults for every new run.</p>
               <div class="form-grid">
                 <div class="form-field"><label for="settings-chunk">Chunk size</label><input id="settings-chunk" name="chunk_size" type="number" min="1" value="${settings.chunk_size || 100}"><small>Only used if the site rejects an upload for size.</small></div>
@@ -2198,6 +2226,7 @@ class OfficeApp {
     this.clarity.update(this.state.run, this.state.events);
     this.dashboard.mount({ run: this.state.run, stats: this.state.stats, events: this.state.events, settings: this.state.settings });
     this.preview.update(this.state.run, this.state.run.preview);
+    this.renderSplitActivity();
     this.appendActivityEvent(event, false);
     this.updateTopbar();
     this.updateReplayBar();

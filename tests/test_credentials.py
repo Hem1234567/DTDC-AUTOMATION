@@ -19,20 +19,20 @@ def isolated_store(tmp_path, monkeypatch):
 
 
 def test_save_load_status_without_password(isolated_store):
-    saved = save_credentials("Dtdcexp\\cf1962", "Sep@2026", auto_login=True)
-    assert saved.username == "Dtdcexp\\cf1962"
+    saved = save_credentials("Dtdcexp\\demo-user", "demo-password-not-real", auto_login=True)
+    assert saved.username == "Dtdcexp\\demo-user"
     loaded = load_credentials()
     assert loaded is not None
-    assert loaded.username == "Dtdcexp\\cf1962"
-    assert loaded.password == "Sep@2026"
+    assert loaded.username == "Dtdcexp\\demo-user"
+    assert loaded.password == "demo-password-not-real"
     assert loaded.auto_login is True
     status = credential_status()
     assert status["configured"] is True
-    assert status["username"] == "Dtdcexp\\cf1962"
+    assert status["username"] == "Dtdcexp\\demo-user"
     assert "password" not in status
-    assert "Sep@2026" not in json.dumps(status)
+    assert "demo-password-not-real" not in json.dumps(status)
     raw = isolated_store.read_text(encoding="utf-8")
-    assert "Sep@2026" not in raw
+    assert "demo-password-not-real" not in raw
     assert "Dtdcexp" not in raw
 
 

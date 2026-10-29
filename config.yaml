@@ -10,7 +10,7 @@ use_mock_site: false
 timeouts_seconds:
   action: 20
   navigation: 60
-  download: 180
+  download: 300
   manual_login: 600
 
 retries:

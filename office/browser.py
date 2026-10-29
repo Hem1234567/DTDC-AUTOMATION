@@ -126,6 +126,15 @@ class BrowserSession:
 
     def _on_page(self, page: Page) -> None:
         self._active_page = page
+        # Attach synchronously so a download fired immediately by a popup is
+        # not missed while the async registration task is queued.
+        try:
+            if id(page) not in self._registered_pages:
+                self._registered_pages.add(id(page))
+                page.on("download", lambda download: self._on_download(download))
+                page.on("dialog", lambda dialog: asyncio.create_task(self._dismiss_dialog(dialog)))
+        except Exception:
+            pass
         asyncio.create_task(self._register_page(page))
 
     async def _register_page(self, page: Page) -> None:
@@ -206,6 +215,15 @@ class BrowserSession:
             if await page.locator("flt-semantics").count() > 2:
                 self._flutter_semantics_urls.add(url)
                 return True
+            host = (urlparse(url).hostname or "").lower()
+            if host.startswith("limitless."):
+                # The Flutter bundle can take several seconds to paint after the
+                # URL changes. Do not fail or start clicking on the page before
+                # the canvas and its accessibility switch exist.
+                for _ in range(24):
+                    if await page.locator("flt-glass-pane").count():
+                        break
+                    await page.wait_for_timeout(450)
             if not await page.locator("flt-glass-pane").count():
                 return False
             for _ in range(16):
@@ -260,6 +278,46 @@ class BrowserSession:
             return False
         return False
 
+    async def has_session_expired(self) -> bool:
+        """Detect HySecure's one-session/expired-session page."""
+        try:
+            page = self.page
+            for frame in page.frames:
+                try:
+                    body = await frame.locator("body").inner_text(timeout=700)
+                except Exception:
+                    continue
+                lowered = body.lower()
+                if "session has expired" in lowered or "logged in from another client" in lowered:
+                    return True
+            return False
+        except BrowserClosed:
+            raise
+        except Exception:
+            return False
+
+    async def dismiss_session_expired(self) -> bool:
+        page = self.page
+        for label in ("OK", "Ok", "Okay"):
+            try:
+                loc = page.get_by_role("button", name=label, exact=True)
+                if await loc.count() and await loc.first.is_visible():
+                    await loc.first.click(timeout=3000)
+                    await self.settle(1200)
+                    return True
+            except Exception:
+                continue
+        for frame in page.frames:
+            try:
+                loc = frame.get_by_text("OK", exact=True)
+                if await loc.count() and await loc.first.is_visible():
+                    await loc.first.click(timeout=3000)
+                    await self.settle(1200)
+                    return True
+            except Exception:
+                continue
+        return False
+
     async def is_limitless_login(self) -> bool:
         try:
             page = self.page
@@ -278,7 +336,18 @@ class BrowserSession:
                     return True
             except Exception:
                 pass
-            return True
+            return False
+        except BrowserClosed:
+            raise
+        except Exception:
+            return False
+
+    async def is_limitless_root(self) -> bool:
+        try:
+            page = self.page
+            host = (urlparse(page.url).hostname or "").lower()
+            path = urlparse(page.url).path or "/"
+            return host.startswith("limitless.") and path in ("", "/")
         except BrowserClosed:
             raise
         except Exception:
@@ -354,15 +423,29 @@ class BrowserSession:
             page = self.page
             if await self.is_login_page():
                 return False
+            # The HySecure Web Applications page also has an app card named
+            # "Tracking". It is not the Limitless dashboard and must never be
+            # treated as one.
+            if await self.is_webapps_page():
+                return False
             url = (page.url or "").lower()
             parsed = urlparse(page.url)
             host = (parsed.hostname or "").lower()
-            if host.startswith("limitless.") and (parsed.path or "/") not in ("", "/"):
-                return True
-            if "workspace.dtdc.com" in host and host.startswith("limitless."):
+            path = parsed.path or "/"
+            # Only the Limitless app is the automation dashboard. HySecure
+            # (workspace.dtdc.com) and every other dtdc.com subdomain are never
+            # the dashboard, even if a page happens to contain the word
+            # "Tracking". This prevents clicking the public tracking app.
+            if host.endswith("dtdc.com") and not host.startswith("limitless."):
                 return False
-            if "/dashboard" in url or "/bulktracking" in url:
+            if host.startswith("limitless."):
+                return path not in ("", "/")
+            is_local = host in ("127.0.0.1", "localhost", "::1") or "mock" in url
+            if is_local and ("/dashboard" in url or "/bulktracking" in url):
                 return True
+            if not is_local and host:
+                # Non-DTDC custom portals may still expose a dashboard.
+                return False
             await self.enable_flutter_semantics()
             for frame in page.frames:
                 try:
@@ -520,10 +603,59 @@ class BrowserSession:
             await asyncio.sleep(0.2)
         return False
 
+    async def confirm_flutter_success(self, timeout_s: float = 8.0) -> bool:
+        """Dismiss the real Bulk Tracking "Success! File Download Complete!" dialog.
+
+        The real Limitless page keeps that modal open after generating the
+        report. Leaving it open prevents the download handoff from completing.
+        """
+        page = self.page
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            try:
+                body = (await page.locator("body").inner_text(timeout=700)).lower()
+            except Exception:
+                body = ""
+            if "file download complete" in body or "download complete" in body or "success!" in body:
+                for label in ("Okay", "Ok", "OK"):
+                    try:
+                        loc = page.get_by_role("button", name=label, exact=True)
+                        if await loc.count() and await loc.first.is_visible():
+                            await loc.first.click(timeout=3000)
+                            await self.settle(700)
+                            self.logs.append("Dismissed the DTDC download-complete dialog.")
+                            return True
+                    except Exception:
+                        continue
+            await asyncio.sleep(0.25)
+        return False
+
     async def choose_upload_file(self, path: str | Path, button_texts: Optional[List[str]] = None) -> bool:
-        """Set a file on a classic input or on Flutter's native file chooser."""
+        """Set a file on a classic input or on Flutter's native file chooser.
+
+        The real DTDC Bulk Tracking page (Flutter/Limitless) uses
+        ``input[name='consg_number']`` for the file field. That is tried
+        first, then the generic ``input[type='file']`` locator, and finally
+        the Flutter file-chooser dialog triggered by a visible button.
+        """
         path = str(path)
         page = self.page
+        # 1. Real DTDC Bulk page: named consg_number input
+        for frame in page.frames:
+            for selector in (
+                "input[name='consg_number']",
+                "input[name='consignment']",
+                "input[name='file']",
+            ):
+                try:
+                    loc = frame.locator(selector).first
+                    if await loc.count():
+                        await loc.set_input_files(path)
+                        await self.settle(650)
+                        return True
+                except Exception:
+                    continue
+        # 2. Generic file input
         for frame in page.frames:
             try:
                 loc = frame.locator("input[type='file']").first
@@ -708,9 +840,9 @@ class BrowserSession:
         timeout_s: Optional[float] = None,
         on_wait: Optional[Callable[[str], Awaitable[None]]] = None,
     ):
-        timeout = float(timeout_s if timeout_s is not None else self.timeouts.get("download", 180))
+        timeout = float(timeout_s if timeout_s is not None else self.timeouts.get("download", 300))
         started = time.monotonic()
-        tried_report_link = False
+        last_success_check = 0.0
         while time.monotonic() - started < timeout:
             if not self.is_open:
                 raise BrowserClosed("The browser window was closed while waiting for the download.")
@@ -729,19 +861,13 @@ class BrowserSession:
                         await on_wait(state)
                     except Exception:
                         pass
-                if not tried_report_link and time.monotonic() - started > 18:
-                    tried_report_link = True
-                    for frame in self.page.frames:
-                        try:
-                            link = frame.locator(
-                                "a[href*='download' i], button:has-text('Download'), a:has-text('Download')"
-                            ).first
-                            if await link.count() and await link.is_visible():
-                                await link.click(timeout=5000)
-                                self.logs.append("Clicked the newest report download link.")
-                                continue
-                        except Exception:
-                            continue
+                # The real Bulk Tracking page shows "Success! File Download
+                # Complete!" with an Okay button after preparing the report.
+                # Never click Download Report again while that dialog is open:
+                # a second click cancels the in-flight download.
+                if time.monotonic() - last_success_check > 2.0:
+                    last_success_check = time.monotonic()
+                    await self.confirm_flutter_success(timeout_s=0.15)
             except SessionExpired:
                 raise
             except BrowserClosed:
@@ -755,9 +881,32 @@ class BrowserSession:
         suffix = Path(suggested).suffix or ".xlsx"
         dest = destination_without_extension.with_suffix(suffix)
         dest.parent.mkdir(parents=True, exist_ok=True)
-        await download.save_as(str(dest))
-        self.downloads.append({"suggested": suggested, "path": str(dest)})
-        return dest
+        last_error: Optional[Exception] = None
+        for attempt in range(2):
+            try:
+                await download.save_as(str(dest))
+                self.downloads.append({"suggested": suggested, "path": str(dest)})
+                return dest
+            except Exception as exc:
+                last_error = exc
+                if attempt == 0 and "cancel" in str(exc).lower():
+                    # A success dialog/re-render can briefly cancel the first
+                    # save attempt; let the browser settle, then retry once.
+                    await asyncio.sleep(1.5)
+                    continue
+                break
+        # Some Chromium builds complete the file in downloads_path even when
+        # save_as races with the page. Recover that completed file if present.
+        try:
+            local = Path(__file__).resolve().parent.parent / "tmp" / "playwright" / suggested
+            if local.exists() and local.stat().st_size:
+                import shutil
+                shutil.copy2(local, dest)
+                self.downloads.append({"suggested": suggested, "path": str(dest), "recovered": True})
+                return dest
+        except Exception:
+            pass
+        raise RuntimeError(f"Could not save {suggested}: {last_error}") from last_error
 
     async def close(self) -> None:
         try:

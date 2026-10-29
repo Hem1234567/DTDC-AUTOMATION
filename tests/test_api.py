@@ -98,3 +98,34 @@ def test_websocket_snapshot(api_client):
         assert message["type"] == "snapshot"
         assert message["data"]["status"] == "idle"
         assert "step_rail" in message
+
+
+def test_credentials_endpoints_never_return_password(api_client, tmp_path, monkeypatch):
+    client, _ = api_client
+    import office.credentials as credentials
+
+    target = tmp_path / "secrets" / "dtdc_credentials.json"
+    monkeypatch.setattr(credentials, "CREDENTIALS_FILE", target)
+    credentials.clear_credentials()
+
+    empty = client.get("/api/credentials").json()
+    assert empty["configured"] is False
+
+    response = client.put(
+        "/api/credentials",
+        json={"username": "Dtdcexp\\testuser", "password": "not-in-the-response", "auto_login": True},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["configured"] is True
+    assert data["username"] == "Dtdcexp\\testuser"
+    assert "not-in-the-response" not in response.text
+    assert "password" not in data
+
+    status = client.get("/api/credentials").json()
+    assert status["configured"] is True
+    assert "not-in-the-response" not in str(status)
+
+    cleared = client.delete("/api/credentials")
+    assert cleared.status_code == 200
+    assert cleared.json()["configured"] is False

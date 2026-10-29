@@ -28,7 +28,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "timeouts_seconds": {
         "action": 20,
         "navigation": 60,
-        "download": 180,
+        "download": 300,
         "manual_login": 600,
     },
     "retries": {"per_step": 2, "per_company": 1, "backoff_seconds": [2, 5]},
