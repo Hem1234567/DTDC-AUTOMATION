@@ -1,15 +1,17 @@
 """Workbook creation for DTDC Bulk Tracking uploads."""
 from __future__ import annotations
 
+import io
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
 from .models import CompanyJob
-from .utils import ensure_dir, sanitize_filename
+from .parser import parse_submission
+from .utils import clean_line, ensure_dir, is_docket_token, sanitize_filename, split_docket_tokens
 
 DEFAULT_HEADER = "consg_number"
 DOCKET_HEADER_ALIASES = (
@@ -23,6 +25,96 @@ DOCKET_HEADER_ALIASES = (
     "cn no",
     "cnno",
 )
+
+
+def read_company_sheets(data: bytes) -> Dict[str, Any]:
+    """Read a multi-sheet workbook where each sheet is one company.
+
+    Sheet names become company names. The densest docket column is used (the
+    Bulk Tracking source is a one-column sheet); empty/broken sheets are
+    skipped with a warning instead of aborting the whole import.
+    """
+    from openpyxl.utils.exceptions import InvalidFileException
+
+    try:
+        workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    except (InvalidFileException, OSError, ValueError) as exc:
+        raise ValueError(
+            "That Excel file could not be read. Use a valid .xlsx or .xlsm workbook "
+            "with one sheet per company."
+        ) from exc
+    except Exception as exc:
+        raise ValueError(f"That Excel file could not be read: {exc}") from exc
+
+    warnings: List[str] = []
+    parsed_sheets: List[Dict[str, Any]] = []
+    text_lines: List[str] = []
+    resolutions: Dict[str, str] = {}
+    line_no = 1
+    try:
+        for worksheet in workbook.worksheets:
+            name = clean_line(worksheet.title) or f"Sheet{len(parsed_sheets) + 1}"
+            dockets: List[str] = []
+            columns: Dict[int, List[str]] = {}
+            try:
+                for row in worksheet.iter_rows(values_only=True):
+                    for column_index, value in enumerate(row, start=1):
+                        if value is None:
+                            continue
+                        if isinstance(value, float) and value.is_integer():
+                            value = int(value)
+                        if not isinstance(value, (str, int)):
+                            continue
+                        raw = str(value).strip()
+                        if not raw:
+                            continue
+                        for token in split_docket_tokens(raw):
+                            if is_docket_token(token):
+                                columns.setdefault(column_index, []).append(token)
+                if columns:
+                    best_column = max(columns, key=lambda key: (len(columns[key]), -key))
+                    seen: set[str] = set()
+                    for token in columns[best_column]:
+                        key = token.casefold()
+                        if key in seen:
+                            continue
+                        seen.add(key)
+                        dockets.append(token)
+            except Exception as exc:
+                warnings.append(f"Skipped sheet '{name}': it could not be read ({exc}).")
+                parsed_sheets.append({"name": name, "dockets": [], "skipped": True})
+                continue
+            if not dockets:
+                warnings.append(f"Skipped sheet '{name}': no docket numbers were found.")
+                parsed_sheets.append({"name": name, "dockets": [], "skipped": True})
+                continue
+            parsed_sheets.append({"name": name, "dockets": dockets, "skipped": False})
+            text_lines.append(name)
+            resolutions[str(line_no)] = "company"
+            line_no += 1
+            # Keep upload text readable and deterministic. The parser accepts
+            # any number of dockets on one line; chunk only for very large sheets.
+            for start in range(0, len(dockets), 250):
+                text_lines.append(",".join(dockets[start:start + 250]))
+                line_no += 1
+    finally:
+        workbook.close()
+
+    if not parsed_sheets:
+        raise ValueError("The workbook has no readable sheets.")
+    if not text_lines:
+        raise ValueError("No docket numbers were found in any sheet.")
+
+    text = "\n".join(text_lines)
+    preview = parse_submission(text, resolutions)
+    if warnings:
+        preview.warnings = warnings + preview.warnings
+    return {
+        "text": text,
+        "resolutions": resolutions,
+        "preview": preview.to_dict(),
+        "sheets": parsed_sheets,
+    }
 
 
 def _find_template_layout(template_path: Path) -> Tuple[List[str], int, int]:

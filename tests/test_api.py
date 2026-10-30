@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import io
 import re
 
 import pytest
 from fastapi.testclient import TestClient
+from openpyxl import Workbook
 
 from app import create_app
 from office.config import load_config
@@ -55,6 +57,51 @@ def test_parse_endpoint(api_client):
     assert data["company_count"] == 1
     assert data["unique_docket_count"] == 2
     assert data["companies"][0]["name"] == "Acme Ltd"
+
+
+def test_parse_multisheet_xlsx_endpoint(api_client):
+    client, _ = api_client
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Axiogen"
+    ws.append(["Docket Number"])
+    ws.append(["C5001149110"])
+    ws.append(["D1017241230", None])
+    second = wb.create_sheet("Nuventyra")
+    second.append(["V3501965655"])
+    second.append(["V3502093027"])
+    wb.create_sheet("Empty")
+    stream = io.BytesIO()
+    wb.save(stream)
+    wb.close()
+
+    response = client.post(
+        "/api/parse-xlsx",
+        files={
+            "file": (
+                "companies.xlsx",
+                stream.getvalue(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert [(c["name"], c["dockets"]) for c in data["preview"]["companies"]] == [
+        ("Axiogen", ["C5001149110", "D1017241230"]),
+        ("Nuventyra", ["V3501965655", "V3502093027"]),
+    ]
+    assert any("Empty" in warning for warning in data["preview"]["warnings"])
+    assert data["resolutions"]
+
+
+def test_parse_multisheet_xlsx_rejects_wrong_type(api_client):
+    client, _ = api_client
+    response = client.post(
+        "/api/parse-xlsx",
+        files={"file": ("companies.csv", b"Axiogen\nC5001149110", "text/csv")},
+    )
+    assert response.status_code == 400
 
 
 def test_bootstrap_shape(api_client):

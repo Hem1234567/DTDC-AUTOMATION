@@ -91,7 +91,15 @@ def split_docket_tokens(line: str) -> List[str]:
 
 
 def is_docket_token(token: str) -> bool:
-    return bool(TOKEN_RE.fullmatch(token))
+    """A consignment token contains at least one digit.
+
+    Plain alphabetic lines are company names ("Axiogen", "Nuventyra"), never
+    dockets. Docket numbers in the live portal are a letter plus digits, and
+    the mock/legacy format uses all digits; both pass this rule.
+    """
+    if not TOKEN_RE.fullmatch(token):
+        return False
+    return any(char.isdigit() for char in token)
 
 
 def sanitize_filename(name: str, suffix: str = "_tracked.xlsx") -> str:

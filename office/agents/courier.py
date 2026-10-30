@@ -99,21 +99,45 @@ class Courier:
                 company=job.name,
                 state="error",
                 task="The DTDC download did not arrive",
-                detail="No file event arrived before the download timeout.",
+                detail=(
+                    f"No file event or completed file arrived in the Download Bay "
+                    f"({Path(raw_dir).resolve()}) before the download timeout."
+                ),
                 step=10,
-                plain_english="The report did not arrive in time, so this company will be marked for a retry.",
+                plain_english=(
+                    "The report did not arrive in time. Check whether DTDC is still preparing "
+                    "it; this company will be marked for a retry."
+                ),
             )
             raise
         except (SessionExpired, BrowserClosed):
             raise
 
         ensure_dir(raw_dir)
-        base = Path(raw_dir) / sanitize_filename(job.name, suffix="_raw")
+        watched_dir = Path(raw_dir).resolve()
+        base = watched_dir / sanitize_filename(job.name, suffix="_raw")
         try:
-            raw_path = await session.save_download(download, base)
+            raw_path = Path(await session.save_download(download, base)).resolve()
         except Exception as exc:
             await session.screenshot("step10_save_failed", step=10, company=job.name, tag="error")
-            raise RuntimeError(f"The download arrived but could not be saved: {exc}") from exc
+            raise RuntimeError(
+                f"The download arrived but could not be saved in the Download Bay "
+                f"({watched_dir}): {exc}"
+            ) from exc
+        if raw_path.parent != watched_dir:
+            # Keep the Courier's watched path and the reported path identical.
+            try:
+                ensure_dir(watched_dir)
+                destination = watched_dir / raw_path.name
+                if destination.exists() and destination != raw_path:
+                    destination.unlink()
+                raw_path.replace(destination)
+                raw_path = destination
+            except Exception as exc:
+                raise RuntimeError(
+                    f"The download saved outside the Download Bay: {raw_path} "
+                    f"(watching {watched_dir}): {exc}"
+                ) from exc
         if not raw_path.exists() or raw_path.stat().st_size == 0:
             await session.screenshot("step10_empty_download", step=10, company=job.name, tag="empty")
             raise RuntimeError(f"The downloaded file is empty: {raw_path}")

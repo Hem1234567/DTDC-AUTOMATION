@@ -5,6 +5,7 @@ import asyncio
 import io
 import os
 import re
+import shutil
 import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
@@ -39,6 +40,39 @@ class DownloadTimeout(BrowserError):
     pass
 
 
+class LocalDownload:
+    """A completed file found in Chromium's downloads directory.
+
+    Some Flutter/Chromium combinations fire a download event that is canceled
+    while the completed bytes are already in the browser download directory.
+    This small adapter lets the Courier save those bytes through the same path.
+    """
+
+    def __init__(self, path: Path, suggested_filename: str):
+        self.path = path
+        self.suggested_filename = suggested_filename
+
+    async def save_as(self, destination: str | Path) -> None:
+        await asyncio.to_thread(shutil.copy2, str(self.path), str(destination))
+
+
+def _sniff_download_suffix(path: Path) -> str:
+    try:
+        with open(path, "rb") as handle:
+            head = handle.read(4096)
+    except Exception:
+        return ""
+    if head.startswith(b"PK\x03\x04"):
+        return ".xlsx"
+    if head.startswith(b"\xd0\xcf\x11\xe0"):
+        return ".xls"
+    if head and b"\x00" not in head[:512]:
+        text = head.decode("utf-8", errors="ignore")
+        if "," in text or "\t" in text or "\n" in text:
+            return ".csv"
+    return ""
+
+
 class BrowserSession:
     def __init__(self, config: Dict[str, Any], run_dir: str | Path, screenshot_dir: str | Path):
         self.config = config
@@ -60,6 +94,8 @@ class BrowserSession:
         self.logs: List[str] = []
         self._operation_lock = asyncio.Lock()
         self._flutter_semantics_urls: set[str] = set()
+        self.downloads_path = Path(__file__).resolve().parent.parent / "tmp" / "playwright"
+        self._download_sizes: Dict[Path, int] = {}
 
     @property
     def page(self) -> Page:
@@ -83,6 +119,17 @@ class BrowserSession:
         ensure_dir(self.profile_dir)
         tmp_dir = Path(__file__).resolve().parent.parent / "tmp" / "playwright"
         ensure_dir(tmp_dir)
+        self.downloads_path = tmp_dir
+        # Start each run with an empty download directory. This prevents a
+        # completed file from a previous company being mistaken for the next
+        # company's report.
+        try:
+            for old in tmp_dir.iterdir():
+                if old.is_file():
+                    old.unlink(missing_ok=True)
+        except Exception:
+            pass
+        self._download_sizes.clear()
         try:
             self._pw = await async_playwright().start()
             self.context = await self._pw.chromium.launch_persistent_context(
@@ -163,6 +210,23 @@ class BrowserSession:
             except asyncio.QueueEmpty:
                 break
         return count
+
+    def clean_downloads(self) -> int:
+        """Remove completed files from the previous company's download area."""
+        removed = 0
+        try:
+            if self.downloads_path.exists():
+                for path in self.downloads_path.iterdir():
+                    if path.is_file():
+                        try:
+                            path.unlink()
+                            removed += 1
+                        except Exception:
+                            pass
+        except Exception:
+            pass
+        self._download_sizes.clear()
+        return removed
 
     async def _dismiss_dialog(self, dialog) -> None:
         # Native alerts are not content modals; accept them so the run can continue.
@@ -835,6 +899,43 @@ class BrowserSession:
         except Exception:
             return {"url": "", "host": "", "title": "", "private": False}
 
+    def _completed_download_from_disk(self, baseline: set[str], since_wall: float) -> Optional[LocalDownload]:
+        """Recover a finished file if Chromium never surfaced a download event."""
+        try:
+            if not self.downloads_path.exists():
+                return None
+            for path in sorted(self.downloads_path.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+                if not path.is_file() or path.name in baseline:
+                    continue
+                suffix = path.suffix.lower()
+                if suffix in (".crdownload", ".tmp", ".partial"):
+                    continue
+                try:
+                    stat = path.stat()
+                except Exception:
+                    continue
+                if stat.st_size < 512 or stat.st_mtime < since_wall - 3:
+                    continue
+                previous = self._download_sizes.get(path)
+                self._download_sizes[path] = stat.st_size
+                if previous != stat.st_size:
+                    # Still being written; check again on the next pass.
+                    continue
+                if not suffix:
+                    sniffed = _sniff_download_suffix(path)
+                    if not sniffed:
+                        continue
+                    suggested = path.name + sniffed
+                elif suffix in (".xlsx", ".xls", ".csv", ".txt", ".tsv"):
+                    suggested = path.name
+                else:
+                    continue
+                self.logs.append(f"Recovered completed download from disk: {path.name}")
+                return LocalDownload(path, suggested)
+        except Exception:
+            return None
+        return None
+
     async def wait_for_download(
         self,
         timeout_s: Optional[float] = None,
@@ -842,15 +943,30 @@ class BrowserSession:
     ):
         timeout = float(timeout_s if timeout_s is not None else self.timeouts.get("download", 300))
         started = time.monotonic()
+        since_wall = time.time()
         last_success_check = 0.0
+        try:
+            baseline = {p.name for p in self.downloads_path.iterdir() if p.is_file()}
+        except Exception:
+            baseline = set()
+        self._download_sizes.clear()
         while time.monotonic() - started < timeout:
             if not self.is_open:
                 raise BrowserClosed("The browser window was closed while waiting for the download.")
             try:
                 download = await asyncio.wait_for(self.download_queue.get(), timeout=1.0)
+                # The success dialog may still be open even when Chromium has
+                # surfaced the download object. Close it before saving.
+                try:
+                    await self.confirm_flutter_success(timeout_s=1.0)
+                except Exception:
+                    pass
                 return download
             except asyncio.TimeoutError:
                 pass
+            local = self._completed_download_from_disk(baseline, since_wall)
+            if local is not None:
+                return local
             try:
                 if await self.is_login_page():
                     raise SessionExpired("The DTDC session expired while waiting for the download.")
@@ -878,14 +994,26 @@ class BrowserSession:
 
     async def save_download(self, download, destination_without_extension: Path) -> Path:
         suggested = download.suggested_filename or "download.xlsx"
-        suffix = Path(suggested).suffix or ".xlsx"
+        suffix = Path(suggested).suffix.lower()
+        if suffix in (".crdownload", ".tmp", ".partial") or not suffix:
+            suffix = ".xlsx"
         dest = destination_without_extension.with_suffix(suffix)
         dest.parent.mkdir(parents=True, exist_ok=True)
         last_error: Optional[Exception] = None
         for attempt in range(2):
             try:
                 await download.save_as(str(dest))
+                if not dest.exists() or dest.stat().st_size == 0:
+                    raise RuntimeError("The downloaded file was empty.")
+                detected = _sniff_download_suffix(dest)
+                if detected and detected != dest.suffix.lower():
+                    renamed = dest.with_suffix(detected)
+                    if renamed.exists():
+                        renamed.unlink()
+                    dest.replace(renamed)
+                    dest = renamed
                 self.downloads.append({"suggested": suggested, "path": str(dest)})
+                self.logs.append(f"Saved download to {dest} ({dest.stat().st_size} bytes)")
                 return dest
             except Exception as exc:
                 last_error = exc
@@ -896,14 +1024,34 @@ class BrowserSession:
                     continue
                 break
         # Some Chromium builds complete the file in downloads_path even when
-        # save_as races with the page. Recover that completed file if present.
+        # save_as races with the page. Recover the newest completed file.
         try:
-            local = Path(__file__).resolve().parent.parent / "tmp" / "playwright" / suggested
-            if local.exists() and local.stat().st_size:
-                import shutil
-                shutil.copy2(local, dest)
-                self.downloads.append({"suggested": suggested, "path": str(dest), "recovered": True})
-                return dest
+            candidates = []
+            if download.suggested_filename:
+                exact = self.downloads_path / download.suggested_filename
+                if exact.exists() and exact.stat().st_size:
+                    candidates.append(exact)
+            if self.downloads_path.exists():
+                for path in self.downloads_path.iterdir():
+                    if not path.is_file() or path.suffix.lower() in (".crdownload", ".tmp", ".partial"):
+                        continue
+                    try:
+                        stat = path.stat()
+                    except Exception:
+                        continue
+                    if stat.st_size > 512 and stat.st_mtime > time.time() - 900:
+                        candidates.append(path)
+            for local in sorted(set(candidates), key=lambda p: p.stat().st_mtime, reverse=True):
+                detected = _sniff_download_suffix(local) or local.suffix.lower() or ".xlsx"
+                if detected not in (".xlsx", ".xls", ".csv", ".txt", ".tsv"):
+                    continue
+                recovered = destination_without_extension.with_suffix(detected)
+                if recovered.exists():
+                    recovered.unlink()
+                await asyncio.to_thread(shutil.copy2, str(local), str(recovered))
+                self.downloads.append({"suggested": local.name, "path": str(recovered), "recovered": True})
+                self.logs.append(f"Recovered completed download {local.name} -> {recovered}")
+                return recovered
         except Exception:
             pass
         raise RuntimeError(f"Could not save {suggested}: {last_error}") from last_error

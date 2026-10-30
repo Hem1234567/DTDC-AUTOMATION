@@ -81,13 +81,51 @@ On first open, the short onboarding tour explains the flow. You can reopen it fr
 2. Enter the DTDC username (for example `Dtdcexp\yourname`) and password.
 3. Leave **Use saved credentials automatically** on if you want the app to fill the DTDC and ADFS fields. MFA and CAPTCHA are never automated.
 4. Save. The password is protected locally with **Windows DPAPI** and is never returned by the local API.
-5. Paste companies and dockets, or load `sample_input.txt`.
+5. Paste companies and dockets, drop a `.txt` file, or drop a multi-sheet `.xlsx` workbook (one sheet per company).
 6. Review the companies, duplicates, rejected tokens and any ambiguous line.
 7. Start the office and complete ADFS/MFA in the visible browser window if asked.
 8. On the first real download, confirm the DTDC column mapping once. It is remembered in `config.yaml`.
 9. Collect the workbooks from `runs/{run_id}/output/`, or use **Download all (ZIP)** in Results.
 
 The app can also be used without saved credentials. It pauses at the human sign-in step and resumes automatically when the Limitless dashboard appears.
+
+## Input formats
+
+### Text
+
+```text
+Axiogen
+C5001149110,D1017241230,D1017241241
+Nuventyra
+V3501965655 ,V3502093027
+```
+
+- A plain alphabetic line is a company name.
+- Comma-separated dockets belong to the company above them.
+- Spaces before/after commas, blank lines and surrounding whitespace are ignored.
+- A docket must contain at least one digit; `Nuventyra` can never become a docket.
+- Any number of companies and dockets is supported.
+
+### Multi-sheet Excel
+
+Drop a `.xlsx`/`.xlsm` workbook into the composer. Each **sheet name is the company name**, and the densest docket column in that sheet is read. Empty or unreadable sheets are skipped with a warning; the other sheets still run. The server returns the generated text and the preview, and the normal one-company-at-a-time pipeline follows.
+
+### Bulk Tracking upload file
+
+The Sheet Builder writes exactly one column, header in row 1, and continuous docket rows from row 2 — no notes, no extra columns, no gaps:
+
+```text
+consg_number
+C5001149110
+D1017241230
+D1017241241
+```
+
+`consg_number` is the header required by the live DTDC Bulk Tracking page. The local preview screen and output filenames use the company names, not this technical header.
+
+### Download Bay
+
+The Courier watches `runs/{run_id}/raw/`. A downloaded file is saved there with its detected extension. Partial `.crdownload`/`.tmp` files are ignored while they are still being written; when Chromium finishes and renames the file, it is recovered even if the normal Playwright download event was missed. The real “Success! File Download Complete!” dialog is dismissed before saving, and the live download timeout is 300 seconds.
 
 ## What the office produces
 
@@ -267,6 +305,16 @@ These items cannot be fully guaranteed from a local build because they depend on
 - Upload limits above 10,000 consignments are enforced by DTDC. The local mock covers the normal path; very large live batches should be split into separate runs.
 
 The **mock** E2E run verifies the complete pipeline: 3 companies, 8 dockets, 3 raw files, 3 tracked workbooks, 11 headers, passing Inspections, dashboard counts, report and ZIP. The **real** run verifies sign-in through Bulk Tracking, Detailed Format, upload, Download Report and the “File Download Complete” dialog with the configured account. The mock run verifies the save → format → inspect → deliver handoff end to end.
+
+## Acceptance checklist
+
+- [x] Downloaded file is saved into `runs/{run_id}/raw/` and the Courier picks it up; partial `.crdownload`/`.tmp` files are ignored; the success dialog is dismissed; step 10 completes.
+- [x] A plain-name line is a company; comma/space-separated dockets stay with that company; `Axiogen` / `Nuventyra` example parses exactly; a company never enters a docket list.
+- [x] A multi-sheet `.xlsx` is accepted, each sheet becomes a company, empty sheets are skipped with a warning, and every valid company runs separately.
+- [x] Bulk Tracking input is one column, header row 1 (`consg_number`), continuous docket rows from row 2, no notes/extra columns/gaps.
+- [x] Final output has exactly 11 columns in order: `S.No`, `CnNo`, `Last Milestone`, `Destination City`, `Destination Pincode`, `Booking Date`, `Weight`, `NEW WEIGHT`, `AMOUNT`, `No. of Pieces`, `EDD Date`; `NEW WEIGHT`/`AMOUNT` are empty.
+- [x] A failure in one company is recorded and the remaining companies continue; the Watchdog retry message includes the concrete failure reason.
+- [x] Unit/API tests, mock E2E and browser UI tests pass.
 
 ## Repository
 

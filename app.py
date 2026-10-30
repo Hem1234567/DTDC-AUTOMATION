@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import uvicorn
-from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageDraw, ImageFont
@@ -47,6 +47,7 @@ from office.mock_site import router as mock_router
 from office.models import AGENT_DEFS, REQUIRED_COLUMNS, STEP_RAIL, WORKFLOW_STEPS
 from office.parser import parse_submission
 from office.report import generate_report, generate_summary_xlsx, make_outputs_zip
+from office.sheets import read_company_sheets
 from office.stats import build_dashboard_stats
 from office.utils import PROJECT_ROOT, TMP_ROOT, ensure_dir, read_json, safe_join
 
@@ -201,6 +202,24 @@ def create_app(
         resolutions = body.get("resolutions") or {}
         preview = parse_submission(text, resolutions)
         return preview.to_dict()
+
+    @app.post("/api/parse-xlsx", dependencies=[Depends(auth)])
+    async def parse_xlsx(file: UploadFile = File(...)):
+        filename = (file.filename or "").lower()
+        if not filename.endswith((".xlsx", ".xlsm")):
+            raise HTTPException(
+                status_code=400,
+                detail="Use an Excel workbook (.xlsx or .xlsm) with one sheet per company.",
+            )
+        data = await file.read()
+        if not data:
+            raise HTTPException(status_code=400, detail="That Excel file is empty.")
+        if len(data) > 20 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="That Excel file is larger than 20 MB.")
+        try:
+            return read_company_sheets(data)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
 
     @app.post("/api/run/start", dependencies=[Depends(auth)])
     async def start_run(request: Request):

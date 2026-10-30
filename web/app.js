@@ -519,6 +519,35 @@ class OfficeApp {
 
   async loadTextFile(file) {
     if (!file) return;
+    const name = (file.name || '').toLowerCase();
+    if (name.endsWith('.xls')) {
+      this.toast('Older .xls files are not supported. Save the workbook as .xlsx first.', 'error');
+      return;
+    }
+    if (name.endsWith('.xlsx') || name.endsWith('.xlsm')) {
+      try {
+        const form = new FormData();
+        form.append('file', file);
+        const result = await this.api('/api/parse-xlsx', { method: 'POST', body: form });
+        this.dom['consignment-input'].value = result.text || '';
+        this.state.preview = result.preview;
+        this.state.previewText = result.text || '';
+        this.state.resolutions = result.resolutions || {};
+        this.state.ambiguitiesAcknowledged = !((result.preview?.ambiguities || []).length);
+        this.updateDraftCount();
+        const sheetCount = (result.sheets || []).filter((sheet) => !sheet.skipped).length;
+        if (!result.preview?.companies?.length) {
+          this.toast('No company with valid dockets was found in that workbook.', 'error');
+          return;
+        }
+        this.renderPreview();
+        this.navigate('preview');
+        this.toast(`Imported ${sheetCount} sheet${sheetCount === 1 ? '' : 's'} from ${file.name}.`, 'success');
+      } catch (error) {
+        this.toast(error.message, 'error');
+      }
+      return;
+    }
     try {
       const text = await file.text();
       this.dom['consignment-input'].value = text;
@@ -539,11 +568,12 @@ class OfficeApp {
     const tokenRe = /^[A-Za-z0-9]{6,20}$/;
     for (const line of lines) {
       const tokens = line.trim().split(/[,;\s]+/).filter(Boolean);
-      if (tokens.length && tokens.every((token) => tokenRe.test(token.replace(/^["'[\]().]+|["'[\]().]+$/g, '')))) {
-        if (!(tokens.length === 1 && /^[A-Za-z]+$/.test(tokens[0]))) dockets += tokens.length;
-      } else {
-        companies += 1;
-      }
+      const docketTokens = tokens.filter((token) => {
+        const clean = token.replace(/^["'[\]().]+|["'[\]().]+$/g, '');
+        return tokenRe.test(clean) && /\d/.test(clean);
+      });
+      if (docketTokens.length) dockets += docketTokens.length;
+      else companies += 1;
     }
     this.dom['input-count'].textContent = `${companies} companies · ${dockets} dockets`;
   }

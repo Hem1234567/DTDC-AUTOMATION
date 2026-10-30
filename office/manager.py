@@ -504,6 +504,9 @@ class OfficeManager:
             plain_english="The Manager is resetting Bulk Tracking so the next company starts clean.",
         )
         self.session.drain_downloads()
+        # Do not let a completed file from the previous company be mistaken
+        # for this company's report by the disk-recovery fallback.
+        self.session.clean_downloads()
         try:
             page = self.session.page
             if "bulk" in (page.url or "").lower():

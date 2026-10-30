@@ -71,6 +71,10 @@ class Watchdog:
         return {"kind": kind, "retryable": retryable, "plain": plain, "screenshot": screenshot}
 
     async def retry_notice(self, attempt: int, max_attempts: int, error: BaseException, step: int, company: Optional[str]) -> None:
+        kind, plain, _ = self.classify(error)
+        reason = str(error).strip().replace("\n", " ")
+        if len(reason) > 240:
+            reason = reason[:237] + "…"
         await self.manager.emit(
             type="warning",
             agent=self.id,
@@ -78,10 +82,11 @@ class Watchdog:
             state="thinking",
             task=f"Retrying step {step} ({attempt} of {max_attempts})",
             detail=str(error),
+            payload={"kind": kind, "attempt": attempt, "max_attempts": max_attempts},
             step=step,
             plain_english=(
-                f"Something went wrong at step {step}. The Watchdog is trying again "
-                f"({attempt} of {max_attempts})."
+                f"Step {step} failed: {reason or plain} "
+                f"The Watchdog is trying again ({attempt} of {max_attempts})."
             ),
         )
 
@@ -116,6 +121,13 @@ class Watchdog:
             return (
                 "upload_limit",
                 "The site rejected the file size. This company can be split into smaller batches.",
+                True,
+            )
+        if "could not be saved" in text or ("download" in text and "save" in text):
+            return (
+                "download_save",
+                "The report downloaded but could not be saved in the Download Bay. "
+                "The Watchdog will retry and recover the completed file if it is still in the browser folder.",
                 True,
             )
         if "permission" in text or "access is denied" in text:

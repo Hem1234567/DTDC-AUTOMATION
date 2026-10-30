@@ -113,6 +113,21 @@ D1234567890
     assert any("Skipped 'Empty Company'" in warning for warning in preview.warnings)
 
 
+def test_plain_company_name_after_dockets_is_never_a_docket():
+    text = (
+        "Axiogen\n"
+        "C5001149110,D1017241230,D1017241241\n"
+        "Nuventyra\n"
+        "V3501965655 ,V3502093027"
+    )
+    preview = parse_submission(text)
+    assert preview.ambiguities == []
+    assert [(c.name, c.dockets) for c in preview.companies] == [
+        ("Axiogen", ["C5001149110", "D1017241230", "D1017241241"]),
+        ("Nuventyra", ["V3501965655", "V3502093027"]),
+    ]
+
+
 def test_empty_input_returns_an_error():
     preview = parse_submission(" \n\n ")
     assert preview.companies == []

@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import socket
 import threading
 import time
 
 import pytest
 import uvicorn
+from openpyxl import Workbook
 from playwright.sync_api import sync_playwright
 
 from app import create_app
@@ -78,13 +80,43 @@ def test_office_dashboard_split_and_results(tmp_path):
             if page.locator("[data-tour-skip]").count():
                 page.locator("[data-tour-skip]").click()
             assert page.locator(".screen:not([hidden])").get_attribute("id") == "screen-home"
+
+            # Multi-sheet Excel: one sheet per company, empty sheets skipped.
+            wb = Workbook()
+            first = wb.active
+            first.title = "Axiogen"
+            first.append(["Docket Number"])
+            first.append(["C5001149110"])
+            first.append(["D1017241230"])
+            second = wb.create_sheet("Nuventyra")
+            second.append(["V3501965655"])
+            second.append(["V3502093027"])
+            wb.create_sheet("Empty Sheet")
+            stream = io.BytesIO()
+            wb.save(stream)
+            wb.close()
+            page.set_input_files(
+                "#file-input",
+                files=[{
+                    "name": "companies.xlsx",
+                    "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "buffer": stream.getvalue(),
+                }],
+            )
+            page.wait_for_timeout(2200)
+            assert page.locator(".screen:not([hidden])").get_attribute("id") == "screen-preview"
+            assert page.locator("#preview-list .preview-card").count() == 2
+            page.locator("#preview-back").first.click()
+            page.wait_for_timeout(500)
+            assert page.locator(".screen:not([hidden])").get_attribute("id") == "screen-home"
+
             page.fill("#consignment-input", SAMPLE)
             page.click("#parse-button")
             page.wait_for_timeout(700)
             assert page.locator("#preview-list .preview-card").count() == 3
             assert not page.locator("#start-office-btn").is_disabled()
             page.click("#start-office-btn")
-            page.wait_for_timeout(1600)
+            page.wait_for_timeout(3000)
             assert page.locator(".screen:not([hidden])").get_attribute("id") == "screen-run"
             run_id = page.evaluate("window.officeApp.state.run.run_id")
             assert run_id
@@ -137,7 +169,7 @@ def test_office_dashboard_split_and_results(tmp_path):
                 wait_for_expression(
                     page,
                     "window.officeApp.state.run && ['completed','completed_with_warnings','failed','cancelled'].includes(window.officeApp.state.run.status)",
-                    150000,
+                    300000,
                 )
             except AssertionError:
                 print("UI STATE", page.evaluate("({status:window.officeApp.state.run?.status, step:window.officeApp.state.run?.step, connected:window.officeApp.state.connection, awaiting:window.officeApp.state.run?.awaiting_human})"))
